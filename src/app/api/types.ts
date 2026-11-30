@@ -527,6 +527,7 @@ export interface Friend {
   /** requested: waiting for them; incoming: they asked you */
   status: "requested" | "incoming" | "accepted";
   auto_accept: boolean;
+  check_default: boolean | null;
   blocked_until: string | null;
   telegram: boolean;
   since: string | null;

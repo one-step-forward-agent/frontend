@@ -3,7 +3,6 @@ import { api } from "../api/client";
 import type { Friend, FriendTaskCard, SendDraftCard } from "../api/types";
 import { Badge, Button, ConfirmButton, ErrorNote, Field, Loading, useErrorToast, useToast } from "./ui";
 import { notifyTasksChanged, useAction, useAsync, useTasksChanged } from "../lib/hooks";
-import { GlassCard } from "@/components/dashboard/glass";
 import { useAuthStore } from "@/store/authStore";
 import { tr } from "@/i18n";
 import { cn } from "@/utils/cn";
@@ -14,20 +13,6 @@ const INPUT = "w-full rounded-lg border border-gray-300 bg-white/70 px-3 py-2 te
 const iso = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 const dateLabel = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(tr("ru-RU", "en-US"), { day: "numeric", month: "long", year: "numeric" });
 const statusLabel = (status: string) => ({ pending: tr("Ждёт принятия", "Awaiting acceptance"), accepted: tr("Принята", "Accepted"), rejected: tr("Отклонена", "Declined"), cancelled: tr("Отменена", "Cancelled") }[status] ?? status);
-
-export function FriendCalendar({ friends }: { friends: Friend[] }) {
-  const [chosen, setChosen] = useState("");
-  const accepted = friends.filter(friend => friend.status === "accepted");
-  const friend = accepted.find(item => String(item.id) === chosen) ?? accepted[0];
-  if (!friend) return null;
-  return <GlassCard title={tr("Календарь друзей", "Friends calendar")}>
-    <Field label={tr("Друг", "Friend")}><select aria-label={tr("Друг", "Friend")} className={INPUT} value={friend.id} onChange={event => setChosen(event.target.value)}>
-      {accepted.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></Field>
-    <p className="my-3 text-xs text-gray-500 dark:text-gray-400">{tr("Задачи, которыми вы обменялись, и ваши планы, открытые друг другу. Личные задачи без общего доступа здесь не отображаются.", "Tasks you exchanged and plans you shared with each other. Private tasks are not shown here.")}</p>
-    <FriendSchedule key={friend.id} friend={friend} />
-  </GlassCard>;
-}
 
 export function FriendSchedule({ friend }: { friend: Friend }) {
   const [kind, setKind] = useState<"tasks" | "reminders">("tasks");

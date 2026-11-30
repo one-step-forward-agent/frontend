@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type StorageItem, type StorageScope, type StorageTheme } from "../api/client";
 import { FileDownload } from "./FileDownload";
-import { Button, ConfirmButton, ErrorNote, Loading, useErrorToast } from "./ui";
+import { Button, ConfirmButton, Dialog, ErrorNote, Loading, useErrorToast } from "./ui";
 import { useAsync } from "../lib/hooks";
 import { errorText, formatSize } from "../lib/format";
-import { Camera, File, Folder, FolderTree, Briefcase, Map, FileText } from "lucide-react";
+import { Camera, File, Folder, FolderTree, FolderPlus, FilePlus, ChevronRight, Briefcase, Map, FileText } from "lucide-react";
 import { tr } from "@/i18n";
 
+const NEW_TILE = "flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-sky-400 px-3 py-4 text-sky-700 hover:bg-sky-50 disabled:opacity-50 dark:text-sky-300 dark:hover:bg-sky-900/30";
 const INPUT = "min-w-0 rounded-lg border border-gray-300 bg-white/80 px-2 py-1.5 dark:border-white/20 dark:bg-gray-900";
 const THEMES = {
   folder: { icon: Folder, color: "text-sky-600 dark:text-sky-300", label: () => tr("Обычная", "Default") },
@@ -35,6 +36,7 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
   const path = `/api/shared-storage/${scope}/${ownerId}`;
   const [folders, setFolders] = useState<StorageItem[]>([]);
   const current = folders.at(-1);
+  const [form, setForm] = useState<"folder" | "upload" | null>(null);
   const [name, setName] = useState("");
   const [theme, setTheme] = useState<StorageTheme>("folder");
   const [queued, setQueued] = useState<File[]>([]);
@@ -93,6 +95,7 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
         setQueued(items => items.filter(item => item !== file));
       }
       if (uploadInput.current) uploadInput.current.value = "";
+      setForm(null);
     });
   }
 
@@ -101,34 +104,15 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
       <FolderTree aria-hidden size={18} />
       <button disabled={busy} type="button" className="underline" onClick={() => openFolder(0)}>{tr("Общие файлы", "Shared files")}</button>
       {folders.map((folder, index) => <span key={folder.id} className="flex items-center gap-2">
-        / <button disabled={busy} type="button" className="break-all underline" onClick={() => openFolder(index + 1)}>{folder.name}</button>
+        <ChevronRight size={14} aria-hidden />
+        <button disabled={busy} type="button" aria-current={index === folders.length - 1 ? "location" : undefined}
+          className="break-all underline aria-[current=location]:font-semibold aria-[current=location]:no-underline" onClick={() => openFolder(index + 1)}>{folder.name}</button>
       </span>)}
     </nav>
-    <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
-      event.preventDefault();
-      void change(async () => {
-        await api.sharedStorage.folder(path, { name: name.trim(), parent_id: current?.id, theme });
-        setName("");
-      });
-    }}>
-      <input className={INPUT} aria-label={tr("Название папки", "Folder name")} placeholder={tr("Название папки", "Folder name")} maxLength={200} value={name} onChange={event => setName(event.target.value)} required />
-      <select value={theme} className={INPUT} aria-label={tr("Тема папки", "Folder theme")} onChange={event => setTheme(event.target.value as StorageTheme)}>
-        {Object.entries(THEMES).map(([id, info]) => <option value={id} key={id}>{info.label()}</option>)}
-      </select>
-      <Button type="submit" size="sm" disabled={busy || !name.trim()}>{tr("Создать папку", "Create folder")}</Button>
-    </form>
-    <form onSubmit={uploadFiles} className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="max-w-full" ref={uploadInput} type="file" multiple disabled={busy}
-          aria-label={tr("Выбрать файлы", "Choose files")} onChange={event => setQueued(Array.from(event.target.files ?? []))} />
-        <Button type="submit" size="sm" disabled={busy || queued.length === 0}>{tr("Загрузить", "Upload")}</Button>
-      </div>
-      <LocalPreviews files={queued} />
-    </form>
     {result.error && <ErrorNote message={result.error} onRetry={result.reload} />}
     {result.loading && <Loading />}
     {result.data && !result.loading && !result.error && <>
-      {result.data.folders.length > 0 && <ul className="grid grid-cols-2 gap-3 border-l border-sky-300 pl-3 sm:grid-cols-3 dark:border-sky-800">
+      <ul aria-label={tr("Вложенные папки", "Subfolders")} className="grid grid-cols-2 gap-3 border-l border-sky-300 pl-3 sm:grid-cols-3 dark:border-sky-800">
         {result.data.folders.map(folder => {
           const info = THEMES[folder.theme];
           const Art = info.icon;
@@ -142,7 +126,10 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
               onConfirm={() => change(() => api.sharedStorage.remove(path, folder))} />}
           </li>;
         })}
-      </ul>}
+        <li><button type="button" aria-haspopup="dialog" className={NEW_TILE} disabled={busy} onClick={() => setForm("folder")}>
+          <FolderPlus aria-hidden size={30} /> {tr("Новая папка", "New folder")}
+        </button></li>
+      </ul>
     </>}
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -171,8 +158,8 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
         await api.sharedStorage.cover(path, current.id, null);
         setFolders(items => items.map(folder => folder.id === current.id ? { ...folder, cover_id: null } : folder));
       })}>{tr("Убрать обложку", "Remove cover")}</Button>}
-      {result.data.files.length === 0 && <p className="text-gray-500">{tr("Нет файлов в этом диапазоне", "No files in this range")}</p>}
-      <ul className="grid gap-3 sm:grid-cols-2">
+      {result.data.total > 0 && result.data.files.length === 0 && <p className="text-gray-500">{tr("Нет файлов в этом диапазоне", "No files in this range")}</p>}
+      <ul aria-label={tr("Файлы и медиа", "Files and media")} className="grid gap-3 sm:grid-cols-2">
         {result.data.files.map(file => <li key={file.id} className="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 dark:border-white/15">
           {file.image && <img src={imageUrl(file.id)} alt={file.name} loading="lazy" className="aspect-video w-full rounded-lg bg-gray-100 object-contain dark:bg-white/5" />}
           <div className="flex items-center gap-2">
@@ -198,7 +185,42 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
               setFolders(items => items.map(folder => folder.cover_id === file.id ? { ...folder, cover_id: null } : folder));
             })} />}
         </li>)}
+        <li><button type="button" aria-haspopup="dialog" className={NEW_TILE} disabled={busy} onClick={() => setForm("upload")}>
+          <FilePlus aria-hidden size={30} /> {tr("Загрузить файлы и медиа", "Upload files and media")}
+        </button></li>
       </ul>
     </>}
+    <Dialog open={form === "folder"} title={tr("Новая папка", "New folder")} onClose={() => setForm(null)}>
+      <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+        event.preventDefault();
+        void change(async () => {
+          await api.sharedStorage.folder(path, { name: name.trim(), parent_id: current?.id, theme });
+          setName("");
+          setForm(null);
+        });
+      }}>
+        <input className={INPUT} aria-label={tr("Название папки", "Folder name")} placeholder={tr("Название папки", "Folder name")} maxLength={200} value={name} onChange={event => setName(event.target.value)} required />
+        <select value={theme} className={INPUT} aria-label={tr("Тема папки", "Folder theme")} onChange={event => setTheme(event.target.value as StorageTheme)}>
+          {Object.entries(THEMES).map(([id, info]) => <option value={id} key={id}>{info.label()}</option>)}
+        </select>
+        <Button type="submit" size="sm" disabled={busy || !name.trim()}>{tr("Создать папку", "Create folder")}</Button>
+      </form>
+    </Dialog>
+    <Dialog open={form === "upload"} title={tr("Загрузить файлы и медиа", "Upload files and media")} onClose={() => setForm(null)}>
+      <form onSubmit={uploadFiles} className="space-y-3">
+        <input ref={uploadInput} type="file" multiple hidden disabled={busy}
+          onChange={event => setQueued(Array.from(event.target.files ?? []))} />
+        <Button size="sm" type="button" icon="plus" disabled={busy} onClick={() => uploadInput.current?.click()}>
+          {tr("Выбрать файлы", "Choose files")}
+        </Button>
+        {queued.length > 0 && <>
+          <ul className="max-h-28 overflow-auto break-all text-sm">
+            {queued.map((file, index) => <li key={index}>{file.name}</li>)}
+          </ul>
+          <div className="max-h-44 overflow-auto"><LocalPreviews files={queued} /></div>
+          <Button type="submit" variant="primary" size="sm" busy={busy}>{tr("Загрузить", "Upload")}</Button>
+        </>}
+      </form>
+    </Dialog>
   </section>;
 }

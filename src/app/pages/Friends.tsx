@@ -3,13 +3,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Friend } from "../api/types";
 import { Icon } from "../components/icons";
-import { Badge, Button, ConfirmButton, ErrorNote, Field, Loading, PageHeader, Switch, useErrorToast, useToast } from "../components/ui";
+import { Badge, Button, ConfirmButton, Dialog, ErrorNote, Field, Loading, PageHeader, Switch, useErrorToast, useToast } from "../components/ui";
 import { useAction, useAsync } from "../lib/hooks";
-import { Link, useLocation, useTitle } from "../router";
-import { cn } from "@/utils/cn";
+import { Link, navigate, useLocation, useTitle } from "../router";
 import { GlassCard } from "@/components/dashboard/glass";
 import { tr } from "@/i18n";
-import { FriendCalendar, FriendSchedule } from "../components/FriendCalendar";
+import { FriendSchedule } from "../components/FriendCalendar";
 import { SharedStorage } from "../components/SharedStorage";
 import { useUser } from "../auth";
 
@@ -17,6 +16,17 @@ import { useUser } from "../auth";
  * Tasks, reminders and explicitly shared plans in the friends calendar.
  * Invitations and assignments also come to the shared website/Telegram assistant.
  */
+
+const AVATAR = "grid size-16 place-items-center rounded-[1.35rem] text-xl font-semibold sm:size-20";
+const LINKS = [
+  { tab: "", label: () => tr("Совместный календарь и задачи", "Shared calendar and tasks") },
+  { tab: "files", label: () => tr("Совместное хранилище файлов", "Shared file storage") },
+  { tab: "settings", label: () => tr("Настройки", "Settings") },
+];
+
+function friendPath(id: number, tab: string) {
+  return `/friends/${id}${tab ? `?tab=${tab}` : ""}`;
+}
 
 const PAGE = "relative max-w-3xl mx-auto pt-[1.5vh]";
 const INPUT =
@@ -28,12 +38,16 @@ export function FriendsPage() {
   const reportError = useErrorToast();
   const toast = useToast();
   const { pending, run } = useAction(reportError);
+  const [adding, setAdding] = useState(false);
+  const [selectedId, setSelectedId] = useState<number>();
   const [email, setEmail] = useState("");
   const [nickname, setNickname] = useState("");
 
   const friends = data.data?.friends ?? [];
   const incoming = friends.filter((item) => item.status === "incoming");
-  const others = friends.filter((item) => item.status !== "incoming");
+  const accepted = friends.filter((item) => item.status === "accepted");
+  const outgoing = friends.filter((item) => item.status === "requested");
+  const selected = accepted.find(friend => friend.id === selectedId);
 
   const invite = async (event: FormEvent) => {
     event.preventDefault();
@@ -41,16 +55,13 @@ export function FriendsPage() {
     if (!added) return;
     setEmail("");
     setNickname("");
+    setAdding(false);
     toast(
       added.status === "accepted"
         ? tr(`${added.name} теперь в друзьях`, `${added.name} is your friend now`)
         : tr("Приглашение отправлено — друг ответит в чате Deyla или в Telegram", "Invitation sent — your friend answers in the Deyla chat or in Telegram")
     );
     data.reload();
-  };
-
-  const setCheck = async (value: boolean) => {
-    if (await run("check", () => api.friends.settings(value))) data.reload();
   };
 
   return (
@@ -70,10 +81,35 @@ export function FriendsPage() {
       />
 
       <div className="space-y-4">
-        <FriendCalendar friends={friends} />
-
-        <GlassCard title={tr("Добавить друга", "Add a friend")}>
-          <form onSubmit={invite} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <ul className="flex flex-wrap gap-x-4 gap-y-5">
+          {accepted.map(friend => <li key={friend.id} className="w-16 sm:w-20">
+            <button type="button" className="group flex w-full flex-col items-center gap-2 rounded-xl text-sm" aria-haspopup="dialog"
+              onClick={() => setSelectedId(friend.id)}>
+              <span aria-hidden className={`${AVATAR} bg-gradient-to-br from-sky-100 to-indigo-100 text-indigo-800 ring-1 ring-sky-200 group-hover:ring-sky-500 dark:from-sky-900 dark:to-indigo-950 dark:text-sky-100 dark:ring-sky-800`}>
+                {Array.from(friend.name.trim())[0]?.toLocaleUpperCase() ?? "?"}
+              </span>
+              <span className="w-full break-words leading-tight">{friend.name}</span>
+            </button>
+          </li>)}
+          <li className="w-16 sm:w-20">
+            <button type="button" aria-haspopup="dialog" className="group flex w-full flex-col items-center gap-2 rounded-xl text-sm" onClick={() => setAdding(true)}>
+              <span className={`${AVATAR} border border-dashed border-sky-400 text-sky-700 group-hover:bg-sky-50 dark:text-sky-300 dark:group-hover:bg-sky-900/30`}>
+                <Icon name="plus" size={24} />
+              </span>
+              {tr("Добавить", "Add")}
+            </button>
+          </li>
+        </ul>
+        <Dialog open={selected !== undefined} title={selected?.name ?? tr("Друг", "Friend")} onClose={() => setSelectedId(undefined)}>
+          {selected && <div className="grid gap-2">
+            {LINKS.map(({ tab, label }) => <Link key={tab} to={friendPath(selected.id, tab)}
+              className="rounded-xl border border-gray-200 px-4 py-3 text-sm hover:bg-sky-50 dark:border-white/15 dark:hover:bg-sky-900/30">
+              {label()}
+            </Link>)}
+          </div>}
+        </Dialog>
+        <Dialog open={adding} title={tr("Добавить друга", "Add a friend")} onClose={() => setAdding(false)}>
+          <form onSubmit={invite} className="grid gap-3">
             <Field label={tr("Email в Deyla", "Email in Deyla")}>
               <input className={INPUT} type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="friend@example.com" />
             </Field>
@@ -84,7 +120,7 @@ export function FriendsPage() {
               {tr("Пригласить", "Invite")}
             </Button>
           </form>
-        </GlassCard>
+        </Dialog>
 
         {data.error && <ErrorNote message={data.error} onRetry={data.reload} />}
         {!data.data && data.loading && <Loading />}
@@ -109,120 +145,65 @@ export function FriendsPage() {
           </GlassCard>
         )}
 
-        {data.data && (
-          <GlassCard title={tr("Ваши друзья", "Your friends")}>
-            {others.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-gray-400">{tr("Пока никого — пригласите друга по email.", "No one yet — invite a friend by email.")}</p>
-            ) : (
-              <ul className="divide-y divide-gray-200/70 dark:divide-white/10">
-                {others.map((item) => (
-                  <FriendRow key={item.id} friend={item} onChanged={data.reload} />
-                ))}
-              </ul>
-            )}
-          </GlassCard>
-        )}
-
-        {data.data && (
-          <GlassCard title={tr("Контроль выполнения", "Execution check")}>
-            <Switch
-              checked={data.data.check_default}
-              onChange={setCheck}
-              label={tr("Спрашивать друга, начал ли он задачу", "Ask a friend whether they have started a task")}
-              hint={tr(
-                "В начале задачи со временем Deyla спросит друга, начал ли он, и сообщит вам ответ — или что за 10 минут ответа не было. Для отдельной задачи: «… без контроля» или «… с контролем», либо кнопка под задачей в чате.",
-                "When a task with a time starts, Deyla asks your friend whether they have started and tells you — or that there was no answer in 10 minutes. For one task: “… without check” or “… with check”, or the button under the task in the chat."
-              )}
-            />
-          </GlassCard>
-        )}
+        {outgoing.length > 0 && <GlassCard title={tr("Отправленные приглашения", "Sent invitations")}>
+          <ul className="space-y-2">
+            {outgoing.map(friend => <li key={friend.id} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 break-words">{friend.name}</span>
+              <Badge>{tr("Ждём ответа", "Awaiting reply")}</Badge>
+              <ConfirmButton size="sm" label={tr("Отозвать", "Withdraw")} busy={pending === `remove-${friend.id}`}
+                onConfirm={async () => {
+                  if (await run(`remove-${friend.id}`, async () => (await api.friends.remove(friend.id), true))) data.reload();
+                }}>{tr("Отозвать", "Withdraw")}</ConfirmButton>
+            </li>)}
+          </ul>
+        </GlassCard>}
       </div>
     </div>
   );
 }
 
-function FriendRow({ friend, onChanged }: { friend: Friend; onChanged: () => void }) {
-  const reportError = useErrorToast();
-  const { pending, run } = useAction(reportError);
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(friend.nickname ?? "");
-  const blocked = friend.blocked_until && new Date(friend.blocked_until) > new Date();
-
+function FriendSettings({ friend, accountCheck, onChanged }: { friend: Friend; accountCheck: boolean; onChanged: () => Promise<void> }) {
+  const { pending, run } = useAction(useErrorToast());
+  const [nickname, setNickname] = useState(friend.nickname ?? "");
   const save = async (body: Parameters<typeof api.friends.update>[1], key: string) => {
-    if (await run(key, () => api.friends.update(friend.id, body))) onChanged();
+    if (await run(key, () => api.friends.update(friend.id, body))) await onChanged();
   };
 
-  return (
-    <li className="py-3 first:pt-0 last:pb-0 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          {editing ? (
-            <form
-              className="flex items-center gap-1.5"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                await save({ nickname: name.trim() || null }, "name");
-                setEditing(false);
-              }}
-            >
-              <input className={cn(INPUT, "py-1")} autoFocus value={name} maxLength={100} onChange={(event) => setName(event.target.value)} placeholder={friend.own_name ?? ""} />
-              <Button size="sm" type="submit" icon="check" busy={pending === "name"} aria-label={tr("Сохранить", "Save")} />
-            </form>
-          ) : (
-            <button type="button" className="text-left" onClick={() => setEditing(true)} title={tr("Переименовать", "Rename")}>
-              <span className="font-medium text-gray-900 dark:text-white">{friend.name}</span>
-              {friend.own_name && friend.own_name !== friend.name && <span className="text-xs text-gray-500"> · {friend.own_name}</span>}
-              {friend.teams?.map((tag) => (
-                <span key={tag} className="ml-1.5 text-xs text-sky-700 dark:text-sky-300">
-                  @{tag}
-                </span>
-              ))}
-            </button>
-          )}
-          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{friend.email}</p>
-        </div>
-        {friend.status === "accepted" && <Link to={`/friends/${friend.id}`} className="text-sm text-sky-700 underline dark:text-sky-300">
-          {tr("Взаимодействие", "With this friend")}
-        </Link>}
-        {friend.status === "requested" && <Badge>{tr("ждём ответа", "awaiting reply")}</Badge>}
-        {friend.status === "accepted" && !friend.telegram && <Badge>{tr("без Telegram", "no Telegram")}</Badge>}
-        <ConfirmButton
-          size="sm"
-          icon="trash"
-          label={friend.status === "requested" ? tr("Отозвать", "Withdraw") : tr("Удалить", "Remove")}
-          busy={pending === "remove"}
-          onConfirm={async () => {
-            if (await run("remove", async () => (await api.friends.remove(friend.id), true))) onChanged();
-          }}
-        />
-      </div>
-      {friend.status === "accepted" && (
-        <Switch
-          checked={friend.auto_accept}
-          onChange={(value) => save({ auto_accept: value }, "auto")}
-          label={tr("Принимать задачи от этого друга без подтверждения", "Accept this friend's tasks without confirming")}
-          hint={tr("Задачи сразу появятся в вашем календаре.", "The tasks go straight to your calendar.")}
-        />
-      )}
-      {blocked && (
-        <p className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300">
-          <Icon name="clock" size={14} />
-          {tr("Задачи от друга на паузе до", "Tasks from this friend are paused until")}{" "}
-          {new Date(friend.blocked_until!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-          <button type="button" className="underline" onClick={() => save({ unblock: true }, "unblock")}>
-            {tr("Снять паузу", "Unpause")}
-          </button>
-        </p>
-      )}
-    </li>
-  );
+  return <GlassCard title={tr("Настройки друга", "Friend settings")}>
+    <div className="space-y-4">
+      <Switch checked={friend.auto_accept} onChange={value => save({ auto_accept: value }, "auto")}
+        label={tr("Принимать задачи без подтверждения", "Accept tasks without confirmation")}
+        hint={tr("Задачи от этого друга сразу появятся в вашем календаре.", "Tasks from this friend go straight to your calendar.")} />
+      <Switch checked={friend.check_default ?? accountCheck} onChange={value => save({ check_default: value }, "check")}
+        label={tr("Контроль выполнения для этого друга", "Execution check for this friend")}
+        hint={tr("Дейла спросит друга, начал ли он назначенную вами задачу со временем.", "Deyla asks whether your friend started a timed task you assigned.")} />
+      <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+        event.preventDefault();
+        void save({ nickname: nickname.trim() || null }, "name");
+      }}>
+        <Field label={tr("Как вы его зовёте", "What you call them")}>
+          <input className={INPUT} value={nickname} maxLength={100} placeholder={friend.own_name ?? ""}
+            onChange={event => setNickname(event.target.value)} />
+        </Field>
+        <Button type="submit" size="sm" busy={pending === "name"}>{tr("Сохранить имя", "Save name")}</Button>
+      </form>
+      {friend.blocked_until && new Date(friend.blocked_until) > new Date() &&
+        <Button type="button" size="sm" busy={pending === "unblock"} onClick={() => save({ unblock: true }, "unblock")}>
+          {tr("Снять паузу с задач от друга", "Unpause tasks from this friend")}
+        </Button>}
+      <ConfirmButton icon="trash" label={tr("Удалить друга", "Remove friend")} busy={pending === "remove"}
+        onConfirm={async () => {
+          if (await run("remove", async () => (await api.friends.remove(friend.id), true))) navigate("/friends");
+        }}>{tr("Удалить друга", "Remove friend")}</ConfirmButton>
+    </div>
+  </GlassCard>;
 }
-
 
 export function FriendPage({ id }: { id: number }) {
   const friends = useAsync(() => api.friends.list(), [id]);
-  const friend = friends.data?.friends.find(item => item.id === id && item.status === "accepted");
-  const files = useLocation().query.get("tab") === "files";
+  const account = friends.data;
+  const friend = account?.friends.find(item => item.id === id && item.status === "accepted");
+  const tab = useLocation().query.get("tab") ?? "";
   const user = useUser();
   useTitle(friend?.name ?? tr("Друг", "Friend"));
   return <div className="mx-auto max-w-6xl">
@@ -230,13 +211,14 @@ export function FriendPage({ id }: { id: number }) {
     {friends.loading && <Loading />}
     {friends.error && <ErrorNote message={friends.error} onRetry={friends.reload} />}
     {!friends.loading && friends.data && !friend && <p>{tr("Друг не найден", "Friend not found")}</p>}
-    {friend && !friends.error && <>
-      <PageHeader title={friend.name} actions={<nav className="flex gap-3 text-sm">
-        <Link to={`/friends/${id}`} aria-current={!files ? "page" : undefined} className="underline">{tr("Взаимодействие", "Interactions")}</Link>
-        <Link to={`/friends/${id}?tab=files`} aria-current={files ? "page" : undefined} className="underline">{tr("Файлы", "Files")}</Link>
+    {account && friend && !friends.error && <>
+      <PageHeader title={friend.name} actions={<nav className="flex flex-wrap gap-3 text-sm">
+        {LINKS.map(item => <Link key={item.tab} to={friendPath(id, item.tab)} aria-current={tab === item.tab ? "page" : undefined}
+          className="underline">{item.label()}</Link>)}
       </nav>} />
-      {files ? <GlassCard><SharedStorage key={id} scope="friends" ownerId={id} /></GlassCard> :
-        <FriendInteraction key={`${user.id}:${id}`} friend={friend} preference={`deyla:friend-photo:${user.id}:${id}`} />}
+      {tab === "files" ? <GlassCard><SharedStorage key={id} scope="friends" ownerId={id} /></GlassCard> :
+        tab === "settings" ? <FriendSettings key={id} friend={friend} accountCheck={account.check_default} onChanged={friends.reload} /> :
+          <FriendInteraction key={`${user.id}:${id}`} friend={friend} preference={`deyla:friend-photo:${user.id}:${id}`} />}
     </>}
   </div>;
 }

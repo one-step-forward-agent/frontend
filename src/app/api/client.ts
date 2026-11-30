@@ -419,7 +419,7 @@ export const api = {
     editTask: (id: number, body: FriendTaskWrite) => request<FriendTaskCard>(`/api/friend-tasks/${id}`, json("PATCH", body)),
     list: () => request<Friends>("/api/friends"),
     invite: (email: string, nickname?: string) => request<Friend>("/api/friends", json("POST", { email, nickname: nickname || null }), "friend_invite"),
-    update: (id: number, body: { nickname?: string | null; auto_accept?: boolean; unblock?: boolean }) =>
+    update: (id: number, body: { nickname?: string | null; auto_accept?: boolean; check_default?: boolean | null; unblock?: boolean }) =>
       request<Friend>(`/api/friends/${id}`, json("PATCH", body), "friend_update"),
     answer: (id: number, decision: "accept" | "decline") => request<FriendInviteCard>(`/api/friends/${id}/${decision}`, { method: "POST" }, `friend_${decision}`),
     remove: (id: number) => request<void>(`/api/friends/${id}`, { method: "DELETE" }, "friend_remove"),
