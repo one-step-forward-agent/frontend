@@ -165,6 +165,7 @@ export function FriendsPage() {
 function FriendSettings({ friend, accountCheck, onChanged }: { friend: Friend; accountCheck: boolean; onChanged: () => Promise<void> }) {
   const { pending, run } = useAction(useErrorToast());
   const [nickname, setNickname] = useState(friend.nickname ?? "");
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const save = async (body: Parameters<typeof api.friends.update>[1], key: string) => {
     if (await run(key, () => api.friends.update(friend.id, body))) await onChanged();
   };
@@ -191,10 +192,23 @@ function FriendSettings({ friend, accountCheck, onChanged }: { friend: Friend; a
         <Button type="button" size="sm" busy={pending === "unblock"} onClick={() => save({ unblock: true }, "unblock")}>
           {tr("Снять паузу с задач от друга", "Unpause tasks from this friend")}
         </Button>}
-      <ConfirmButton icon="trash" label={tr("Удалить друга", "Remove friend")} busy={pending === "remove"}
-        onConfirm={async () => {
-          if (await run("remove", async () => (await api.friends.remove(friend.id), true))) navigate("/friends");
-        }}>{tr("Удалить друга", "Remove friend")}</ConfirmButton>
+      <Button type="button" variant="danger" icon="trash" onClick={() => setConfirmRemoval(true)}>
+        {tr("Удалить друга", "Remove friend")}
+      </Button>
+      <Dialog open={confirmRemoval} title={tr("Удалить друга?", "Remove this friend?")} onClose={() => setConfirmRemoval(false)}>
+        <p className="mb-4 text-sm">
+          {tr("Общие файлы и папки будут удалены у вас обоих. Сохраните нужные файлы перед удалением друга.",
+            "Shared files and folders will be deleted for both of you. Save any files you need before removing this friend.")}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={pending === "remove"} onClick={() => setConfirmRemoval(false)}>
+            {tr("Отмена", "Cancel")}
+          </Button>
+          <Button type="button" variant="danger" busy={pending === "remove"} onClick={async () => {
+            if (await run("remove", async () => (await api.friends.remove(friend.id), true))) navigate("/friends");
+          }}>{tr("Удалить друга и общие файлы", "Remove friend and shared files")}</Button>
+        </div>
+      </Dialog>
     </div>
   </GlassCard>;
 }
