@@ -8,7 +8,7 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { CompletionReportProvider } from "./components/CompletionReport";
 import { EventPage, NewEventPage } from "./pages/EventPage";
 import { IntegrationsPage } from "./pages/Integrations";
-import { FriendsPage } from "./pages/Friends";
+import { FriendPage, FriendsPage } from "./pages/Friends";
 import { JoinTeamPage, TeamPage, TeamsPage } from "./pages/Teams";
 import { AccountPage } from "./pages/Account";
 import { DesktopLoginPage } from "./pages/DesktopLogin";
@@ -27,6 +27,7 @@ const ROUTES: [string, (params: Record<string, string>) => ReactNode][] = [
   ["/assistant", () => <AssistantPage />],
   ["/integrations", () => <IntegrationsPage />],
   ["/friends", () => <FriendsPage />],
+  ["/friends/:id", ({ id }) => (/^\d+$/.test(id) ? <FriendPage key={id} id={Number(id)} /> : <NotFound />)],
   ["/teams", () => <TeamsPage />],
   ["/teams/:id", ({ id }) => (/^\d+$/.test(id) ? <TeamPage key={id} id={Number(id)} /> : <NotFound />)],
   // A one-time invitation link: a guest signs in first and comes back here

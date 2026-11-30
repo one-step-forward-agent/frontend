@@ -190,7 +190,43 @@ const voiceSuffix = (type: string): string =>
 
 import { campaignAttribution } from "@/lib/attribution";
 
+export type StorageScope = "friends" | "teams";
+export type StorageTheme = "folder" | "photos" | "work" | "travel" | "documents";
+
+export interface StorageItem {
+  id: number;
+  name: string;
+  kind: "folder" | "file";
+  theme: StorageTheme;
+  size: number | null;
+  cover_id: number | null;
+  image: boolean;
+  created_at: string;
+  personal_favorite: boolean;
+  shared_favorite: boolean;
+  can_delete: boolean;
+}
+
 export const api = {
+  sharedStorage: {
+    list: (base: string, query: URLSearchParams) =>
+      request<{ folders: StorageItem[]; files: StorageItem[]; total: number }>(`${base}?${query}`),
+    randomPhoto: (base: string) => request<StorageItem | null>(`${base}/random-photo`),
+    folder: (base: string, body: { name: string; parent_id?: number; theme: StorageTheme }) =>
+      request<StorageItem>(`${base}/folders`, json("POST", body)),
+    upload: (base: string, file: File, parent?: number) => {
+      const form = new FormData();
+      form.append("file", file);
+      if (parent !== undefined) form.append("parent_id", String(parent));
+      return request<StorageItem>(`${base}/files`, { method: "POST", body: form });
+    },
+    cover: (base: string, id: number, fileId: number | null) =>
+      request<void>(`${base}/folders/${id}/cover`, json("PUT", { file_id: fileId })),
+    favorite: (base: string, id: number, visibility: "personal" | "shared", selected: boolean) =>
+      request<void>(`${base}/files/${id}/favorites/${visibility}`, json("PUT", { selected })),
+    remove: (base: string, item: StorageItem) =>
+      request<void>(`${base}/${item.kind}/${item.id}`, { method: "DELETE" }),
+  },
   completion: {
     get: (path: string) => request<CompletionReport>(path),
     save: (path: string, body: Pick<CompletionReport, "tools" | "conclusions" | "note">) => request<CompletionReport>(path, json("PUT", body)),

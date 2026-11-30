@@ -1,15 +1,17 @@
 // src/app/pages/Friends.tsx
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { Friend } from "../api/types";
 import { Icon } from "../components/icons";
 import { Badge, Button, ConfirmButton, ErrorNote, Field, Loading, PageHeader, Switch, useErrorToast, useToast } from "../components/ui";
 import { useAction, useAsync } from "../lib/hooks";
-import { Link, useTitle } from "../router";
+import { Link, useLocation, useTitle } from "../router";
 import { cn } from "@/utils/cn";
 import { GlassCard } from "@/components/dashboard/glass";
 import { tr } from "@/i18n";
-import { FriendCalendar } from "../components/FriendCalendar";
+import { FriendCalendar, FriendSchedule } from "../components/FriendCalendar";
+import { SharedStorage } from "../components/SharedStorage";
+import { useUser } from "../auth";
 
 /**
  * Tasks, reminders and explicitly shared plans in the friends calendar.
@@ -179,6 +181,9 @@ function FriendRow({ friend, onChanged }: { friend: Friend; onChanged: () => voi
           )}
           <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{friend.email}</p>
         </div>
+        {friend.status === "accepted" && <Link to={`/friends/${friend.id}`} className="text-sm text-sky-700 underline dark:text-sky-300">
+          {tr("Взаимодействие", "With this friend")}
+        </Link>}
         {friend.status === "requested" && <Badge>{tr("ждём ответа", "awaiting reply")}</Badge>}
         {friend.status === "accepted" && !friend.telegram && <Badge>{tr("без Telegram", "no Telegram")}</Badge>}
         <ConfirmButton
@@ -211,4 +216,67 @@ function FriendRow({ friend, onChanged }: { friend: Friend; onChanged: () => voi
       )}
     </li>
   );
+}
+
+
+export function FriendPage({ id }: { id: number }) {
+  const friends = useAsync(() => api.friends.list(), [id]);
+  const friend = friends.data?.friends.find(item => item.id === id && item.status === "accepted");
+  const files = useLocation().query.get("tab") === "files";
+  const user = useUser();
+  useTitle(friend?.name ?? tr("Друг", "Friend"));
+  return <div className="mx-auto max-w-6xl">
+    <Link to="/friends" className="mb-4 inline-block text-sm underline">{tr("Друзья", "Friends")}</Link>
+    {friends.loading && <Loading />}
+    {friends.error && <ErrorNote message={friends.error} onRetry={friends.reload} />}
+    {!friends.loading && friends.data && !friend && <p>{tr("Друг не найден", "Friend not found")}</p>}
+    {friend && !friends.error && <>
+      <PageHeader title={friend.name} actions={<nav className="flex gap-3 text-sm">
+        <Link to={`/friends/${id}`} aria-current={!files ? "page" : undefined} className="underline">{tr("Взаимодействие", "Interactions")}</Link>
+        <Link to={`/friends/${id}?tab=files`} aria-current={files ? "page" : undefined} className="underline">{tr("Файлы", "Files")}</Link>
+      </nav>} />
+      {files ? <GlassCard><SharedStorage key={id} scope="friends" ownerId={id} /></GlassCard> :
+        <FriendInteraction key={`${user.id}:${id}`} friend={friend} preference={`deyla:friend-photo:${user.id}:${id}`} />}
+    </>}
+  </div>;
+}
+
+function FriendInteraction({ friend, preference }: { friend: Friend; preference: string }) {
+  const layout = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(false);
+  const [enabled, setEnabled] = useState(() => {
+    try { return localStorage.getItem(preference) === "1"; }
+    catch { return false; }
+  });
+  useEffect(() => {
+    const node = layout.current;
+    if (!node) return;
+    const update = () => setRoom(node.clientWidth >= 1000);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  return <div ref={layout} className="flex items-start gap-6">
+    <div className="w-full min-w-0 max-w-3xl">
+      <GlassCard title={tr("Общие планы", "Shared plans")}>
+        <Switch checked={enabled} onChange={value => {
+          setEnabled(value);
+          try { localStorage.setItem(preference, value ? "1" : "0"); } catch { /* Storage is optional. */ }
+        }} label={tr("Показывать случайное фото, если есть место", "Show a random photo when there is room")} />
+        <div className="mt-4"><FriendSchedule friend={friend} /></div>
+      </GlassCard>
+    </div>
+    {enabled && room && <RandomFriendPhoto id={friend.id} />}
+  </div>;
+}
+
+function RandomFriendPhoto({ id }: { id: number }) {
+  const base = `/api/shared-storage/friends/${id}`;
+  const photo = useAsync(() => api.sharedStorage.randomPhoto(base), [id]);
+  if (!photo.data) return null;
+  return <aside className="hidden w-48 shrink-0 min-[1000px]:block">
+    <img src={`${base}/files/${photo.data.id}?preview=true`} alt={photo.data.name} className="max-h-64 w-full rounded-xl object-contain" />
+  </aside>;
 }

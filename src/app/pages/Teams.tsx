@@ -18,6 +18,7 @@ import { ColorPicker } from "../components/tags";
 import { EMPTY_TEAM_FILTERS, filterTeamTasks, type TeamTaskFilters } from "../lib/teamTaskFilters";
 import { useAuthStore } from "@/store/authStore";
 import { TaskFilePicker } from "../components/TaskFilePicker";
+import { SharedStorage } from "../components/SharedStorage";
 import { TeamTaskFiles } from "../components/TeamTaskFiles";
 import { TaskReassignment } from "../components/TaskReassignment";
 import { CompletionReportDetails } from "../components/CompletionReport";
@@ -129,12 +130,13 @@ export function TeamsPage() {
 
 /* ─── A team ────────────────────────────────────────────── */
 
-type Tab = "tasks" | "projects" | "members" | "chat";
+type Tab = "tasks" | "projects" | "members" | "chat" | "files";
 const TABS: { id: Tab; label: string }[] = [
   { id: "tasks", label: tr("Задачи", "Tasks") },
   { id: "projects", label: tr("Проекты", "Projects") },
   { id: "chat", label: tr("Чат", "Chat") },
   { id: "members", label: tr("Участники", "Members") },
+  { id: "files", label: tr("Файлы", "Files") },
 ];
 
 export function TeamPage({ id }: { id: number }) {
@@ -176,6 +178,7 @@ export function TeamPage({ id }: { id: number }) {
           {current === "projects" && <ProjectsTab team={team.data} />}
           {current === "chat" && <TeamChatTab team={team.data} />}
           {current === "members" && <MembersTab team={team.data} onChanged={team.reload} />}
+          {current === "files" && <GlassCard><SharedStorage key={id} scope="teams" ownerId={id} /></GlassCard>}
         </>
       )}
     </div>

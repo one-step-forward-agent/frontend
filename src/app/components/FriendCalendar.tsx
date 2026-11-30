@@ -29,7 +29,7 @@ export function FriendCalendar({ friends }: { friends: Friend[] }) {
   </GlassCard>;
 }
 
-function FriendSchedule({ friend }: { friend: Friend }) {
+export function FriendSchedule({ friend }: { friend: Friend }) {
   const [kind, setKind] = useState<"tasks" | "reminders">("tasks");
   const timezone = useAuthStore(state => state.user?.timezone) || "Europe/Moscow";
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
