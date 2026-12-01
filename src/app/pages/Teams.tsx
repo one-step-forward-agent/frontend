@@ -397,7 +397,7 @@ function TasksTab({ team }: { team: TeamDetail }) {
               {task.status === "done" && (task.can_manage || task.assignee_id === team.me.id) && <Button size="sm" variant="ghost" busy={pending === `status-${task.id}`} onClick={() => setStatus(task, "todo")}>{tr("Вернуть к выполнению", "Reopen")}</Button>}
               {task.calendar_event_id && <AssignedTaskSchedule eventId={task.calendar_event_id} title={task.title} />}
               {task.confirm === "pending" && task.assignee_id === team.members.find(member => member.me)?.id && <div className="w-full flex flex-wrap gap-2">
-                <TeamTaskAccept taskId={task.id} suggested={task.start_at || task.deadline_at?.slice(0, 10)} onAccepted={() => { tasks.reload(); }} />
+                <TeamTaskAccept taskId={task.id} needsSchedule={task.needs_schedule ?? !(task.scheduled_day || task.start_at || task.deadline_at)} onAccepted={() => { tasks.reload(); }} />
                 <Button size="sm" onClick={async () => { if (await run(`reject-${task.id}`, () => api.teams.act(task.id, "reject"))) tasks.reload(); }}>{tr("Отклонить", "Decline")}</Button>
               </div>}
               {task.can_manage && <ConfirmButton size="sm" icon="trash" onConfirm={async () => (await run(`remove-${task.id}`, async () => (await api.teams.removeTask(team.id, task.id), true))) && tasks.reload()} />}

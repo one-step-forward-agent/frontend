@@ -92,7 +92,7 @@ const ABILITIES = isEn
 
 let messageId = 0;
 const FRIEND_POLL_MS = 15000;
-const FRIEND_KINDS = ["friend_task", "friend_invite", "team_task", "send_draft", "send_drafts"];
+const FRIEND_KINDS = ["friend_task", "friend_invite", "team_task", "team_invite", "team_setup", "send_draft", "send_drafts"];
 
 function ProactiveOffer({ messageId, reply, onReply, onAppend }: { messageId: number; reply: AssistantReply; onReply: (reply: AssistantReply) => void; onAppend: (reply: AssistantReply) => void }) {
   const [busy, setBusy] = useState(false);
@@ -276,7 +276,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
   const lastAssistant = messages.slice().reverse().find(message => message.role === "assistant");
   const onboardingPlanning = lastAssistant?.role === "assistant" && lastAssistant.reply.onboarding_planning === true;
 
-  const send = async (input: string, attached: File[] = [], plan = false) => {
+  const send = async (input: string, attached: File[] = [], plan = false, choice?: { messageId: number; index: number }) => {
     const value = input.trim();
     if ((!value && !attached.length) || busy) return;
     setText("");
@@ -284,7 +284,9 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
     push({ id: ++messageId, role: "user", text: value, files: attached.map(file => ({ name: file.name, size: file.size })) });
     setBusy(true);
     try {
-      const { message_id: serverId, ...reply } = attached.length ? await api.assistant.chatFiles(attached, value) : await api.assistant.chat(value, plan);
+      const { message_id: serverId, ...reply } = choice
+        ? await api.assistant.quickReply(choice.messageId, choice.index)
+        : attached.length ? await api.assistant.chatFiles(attached, value) : await api.assistant.chat(value, plan);
       push({ id: ++messageId, role: "assistant", reply: reply as AssistantReply, serverId });
       if (reply.kind === "completed" || reply.kind === "reminder") notifyTasksChanged();
       const events = "events" in reply && Array.isArray(reply.events) ? (reply.events as { tag_ids?: number[] }[]) : [];
@@ -293,7 +295,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
     } catch (error) {
       // A limit reached is not a failure to retry at once: the user is told when the assistant answers again
       // A limit reached, or a file that cannot be read: said in words, not as a failure to retry
-      const told = error instanceof ApiError && [413, 422, 429].includes(error.status);
+      const told = error instanceof ApiError && [413, 422, 429, ...(choice ? [404, 409] : [])].includes(error.status);
       push({ id: ++messageId, role: "error", text: told ? error.message : TEMPORARY_ERROR });
     } finally {
       setBusy(false);
@@ -484,7 +486,10 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
             message={message}
             onReply={replace}
             onAppend={(reply) => push({ id: ++messageId, role: "assistant", reply, serverId: reply.message_id })}
-            onSend={position === messages.length - 1 && !busy ? send : undefined}
+            onSend={position === messages.length - 1 && !busy ? (text, index) => {
+              const messageId = message.role === "assistant" ? message.serverId : undefined;
+              return send(text, [], false, messageId && index !== undefined ? { messageId, index } : undefined);
+            } : undefined}
             active={message.id === lastAssistant?.id}
             send={busy ? undefined : send}
           />
@@ -561,7 +566,7 @@ function ChatMessage({
   message: Message;
   onReply: (id: number, reply: AssistantReply) => void;
   onAppend: (reply: AssistantReply) => void;
-  onSend?: (text: string) => void;
+  onSend?: (text: string, index?: number) => void;
   active: boolean;
   send?: (text: string) => void;
 }) {
@@ -693,6 +698,7 @@ function ChatMessage({
           {(reply.kind === "friend_task" || reply.kind === "friend_invite" || reply.kind === "team_task") && (
             <TaskCard reply={reply} onReply={(next) => onReply(message.id, next)} />
           )}
+          {(reply.kind === "team_invite" || reply.kind === "team_setup") && <TeamAssignmentResult reply={reply} />}
           {reply.kind === "send_draft" && <SendDraft reply={reply} onReply={(next) => onReply(message.id, next)} />}
           {reply.kind === "send_drafts" && <SendDraftBatch reply={reply} onReply={(next) => onReply(message.id, next)} />}
           {reply.kind === "stats" && <StatsReply stats={reply} />}
@@ -754,11 +760,13 @@ function ChatMessage({
           {/* The assistant asks or offers something: its ready answers, under the latest reply only */}
           {onSend && reply.replies && reply.replies.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {reply.replies.map((text) => (
-                <button key={text} type="button" className={GLASS_CHIP} onClick={() => onSend(text)}>
-                  <span className="relative">{text}</span>
-                </button>
-              ))}
+              {reply.replies.map((text, index) => {
+                const team = reply.assignment_choices?.[index];
+                const label = team?.team_name && team.team_name !== team.team_tag ? `${text} · ${team.team_name}` : text;
+                return <button key={text} type="button" className={GLASS_CHIP} onClick={() => onSend(text, reply.trusted_quick_replies || reply.assignment_choices ? index : undefined)}>
+                  <span className="relative">{label}</span>
+                </button>;
+              })}
             </div>
           )}
           {reply.proactivity && message.serverId && <ProactiveOffer messageId={message.serverId} reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />}
@@ -1185,7 +1193,7 @@ export function TaskCard({ reply, onReply }: { reply: FriendTaskCard | FriendInv
       {reply.kind !== "friend_invite" && reply.calendar_event_id && <AssignedTaskSchedule eventId={reply.calendar_event_id} title={reply.title} />}
       {reply.kind === "team_task" && reply.actions.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {reply.actions.map((action) => action === "accept" ? <TeamTaskAccept key={action} taskId={reply.task_id} suggested={reply.scheduled_day || reply.start_at || reply.deadline_at?.slice(0, 10)} onAccepted={onReply} /> : (
+          {reply.actions.map((action) => action === "accept" ? <TeamTaskAccept key={action} taskId={reply.task_id} needsSchedule={reply.needs_schedule ?? !(reply.scheduled_day || reply.start_at || reply.deadline_at)} onAccepted={onReply} /> : (
             <Button
               key={action}
               size="sm"
@@ -1232,6 +1240,20 @@ export function TaskCard({ reply, onReply }: { reply: FriendTaskCard | FriendInv
       )}
     </div>
   );
+}
+
+function TeamAssignmentResult({ reply }: {
+  reply: Extract<AssistantReply, { kind: "team_invite" | "team_setup" }>;
+}) {
+  const match = reply.kind === "team_invite" && reply.join_url.match(/(?:^|https?:\/\/[^/]+)\/app(\/join\/[A-Za-z0-9_-]+)$/);
+  const target = reply.kind === "team_setup" ? `/teams/${reply.team_id}?tab=tasks` : match ? match[1] : null;
+  const text = match ? reply.text.split("\n").filter(line => !line.endsWith(match[0])).join("\n") : reply.text;
+  return <div className="space-y-2">
+    <RichText text={text} />
+    {target && <Link className="text-sm text-sky-700 underline dark:text-sky-300" to={target}>
+      {reply.kind === "team_setup" ? tr("Открыть команду", "Open team") : tr("Открыть приглашение", "Open invitation")}
+    </Link>}
+  </div>;
 }
 
 /* ─── SendDraft: a task or reminder for someone else, sent only on «Отправить» ─── */
@@ -1325,7 +1347,7 @@ export function SendDraft({ reply, onReply }: { reply: SendDraftCard; onReply: (
       {!editing && reply.actions.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="primary" icon="check" busy={busy === "send"} disabled={busy !== null} onClick={() => run("send", () => api.sendDrafts.act(reply.draft_id, "send"))}>
-            {reply.operation === "share" ? tr("Открыть доступ", "Share") : reply.operation === "cancel" ? tr("Подтвердить отмену", "Confirm cancellation") : reply.operation === "edit" ? tr("Подтвердить изменение", "Confirm change") : reminder ? tr("Поставить напоминание", "Set the reminder") : tr("Отправить", "Send")}
+            {reply.type === "team_setup" ? tr("Создать и пригласить", "Create and invite") : reply.operation === "share" ? tr("Открыть доступ", "Share") : reply.operation === "cancel" ? tr("Подтвердить отмену", "Confirm cancellation") : reply.operation === "edit" ? tr("Подтвердить изменение", "Confirm change") : reminder ? tr("Поставить напоминание", "Set the reminder") : tr("Отправить", "Send")}
           </Button>
           {reply.actions.includes("edit") && (
             <Button size="sm" icon="calendar" disabled={busy !== null} onClick={() => setEditing(true)}>

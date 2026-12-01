@@ -294,7 +294,7 @@ export type AssistantForm =
   | { kind: "calendar"; provider: "google" | "yandex" | "apple" }
   | { kind: "deadline"; title: string; date: string; time?: string | null; description?: string | null };
 
-export type AssistantReply = AssistantReplyBody & { assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
+export type AssistantReply = AssistantReplyBody & { trusted_quick_replies?: boolean; assignment_choices?: { kind: "friend" | "team" | "new_team"; label: string; team_id?: number; team_tag?: string; team_name?: string }[]; assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
 
 type AssistantReplyBody =
   | {
@@ -351,6 +351,8 @@ type AssistantReplyBody =
   | FriendTaskCard
   | FriendInviteCard
   | TeamTaskCard
+  | { kind: "team_setup"; team_id: number; project_id: number; task_id: number; text: string }
+  | { kind: "team_invite"; team_id: number; join_url: string; text: string }
   | SendDraftCard
   | { kind: "send_drafts"; text: string; drafts: AssistantReply[] };
 
@@ -358,7 +360,7 @@ type AssistantReplyBody =
 export interface SendDraftCard {
   kind: "send_draft";
   draft_id: number;
-  type: "friend_task" | "friend_reminder" | "team_task" | "schedule_share";
+  type: "friend_task" | "friend_reminder" | "team_task" | "schedule_share" | "team_setup";
   operation?: "create" | "edit" | "cancel" | "share";
   to: string;
   title: string;
@@ -402,6 +404,7 @@ export interface TeamTaskCard {
   start_at?: string | null;
   deadline_at?: string | null;
   scheduled_day?: string | null;
+  needs_schedule?: boolean;
   check: boolean;
   check_state: string | null;
   actions: TeamTaskAction[];
@@ -472,6 +475,7 @@ export interface TeamTask {
   deadline_at: string | null;
   start_at: string | null;
   scheduled_day?: string | null;
+  needs_schedule?: boolean;
   status: TeamTaskStatus;
   confirm: "pending" | "accepted" | "rejected" | null;
   check: boolean;

@@ -346,6 +346,8 @@ export const api = {
     remove: (id: number) => request<void>(`/api/admin/proactivity/questions/${id}`, { method: "DELETE" }),
   },
   assistant: {
+    quickReply: (messageId: number, index: number) =>
+      request<AssistantReply>("/api/assistant/quick-reply", json("POST", { message_id: messageId, index }), "assistant_message"),
     inbox: (after = 0, includeMessages = true) => request<{ unread: number; messages: HistoryMessage[] }>(`/api/assistant/inbox?after=${after}&include_messages=${includeMessages}`),
     read: (throughId: number) => request<{ read: boolean }>("/api/assistant/read", json("POST", { through_id: throughId })),
     openOffer: (id: number) => request<AssistantReply>(`/api/assistant/messages/${id}/proposal`, { method: "POST" }),
