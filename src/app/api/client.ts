@@ -556,7 +556,7 @@ export const api = {
     unlink: () => request<void>("/api/telegram", { method: "DELETE" }, "telegram_unlink"),
   },
   journeys: {
-    async record(snapshot: JourneySnapshot) {
+    async record(snapshot: JourneySnapshot): Promise<"complete" | "retry" | "conflict"> {
       // Telemetry must not refresh a session or change the authentication store.
       const init = {
         ...json("POST", snapshot),
@@ -565,11 +565,13 @@ export const api = {
       } as const;
       let response = await fetch("/api/journeys/visits", init);
       if (response.status === 401 && snapshot.expect_authenticated) {
-        if (!await refreshSession()) return false;
+        if (!await refreshSession()) return "retry";
         response = await fetch("/api/journeys/visits", init);
-        if (response.status === 401) return false;
+        if (response.status === 401) return "retry";
       }
-      return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429);
+      if (response.status === 409) return "conflict";
+      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429)) return "complete";
+      return "retry";
     },
   },
   admin: {

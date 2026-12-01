@@ -51,16 +51,39 @@ class JourneyRecorder {
     this.save();
   }
 
+  private recoverConflict(journeyId: string) {
+    // Browsers can clone sessionStorage when a tab is duplicated. The first
+    // stored visit wins for an index. Continue the other tab with a new journey.
+    this.state.queue = this.state.queue.filter(item => item.journey_id !== journeyId);
+    if (this.state.journey?.id === journeyId) {
+      this.state.transition = undefined;
+      const view = this.view;
+      if (view?.snapshot.journey_id === journeyId) {
+        const id = crypto.randomUUID();
+        this.state.journey = { ...this.state.journey, id, index: 0 };
+        view.snapshot = { ...view.snapshot, journey_id: id, visit_index: 0 };
+        this.enqueue(view.snapshot);
+        return;
+      }
+      this.state.journey = undefined;
+    }
+    this.save();
+  }
+
   private async flush(urgent = false) {
     if (this.sending || (!urgent && Date.now() < this.retryAt)) return;
     this.sending = true;
     try {
       while (this.state.queue.length) {
         const item = this.state.queue[0];
-        const accepted = await api.journeys.record(item);
-        if (!accepted) {
+        const result = await api.journeys.record(item);
+        if (result === "retry") {
           this.retryAt = Date.now() + HEARTBEAT_MS;
           break;
+        }
+        if (result === "conflict") {
+          this.recoverConflict(item.journey_id);
+          continue;
         }
         // While the write was in flight a newer snapshot may have replaced it.
         if (this.state.queue[0] === item) this.state.queue.shift();
