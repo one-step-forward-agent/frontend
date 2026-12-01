@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { CalendarEvent, DeleteScope, EventFile } from "../api/types";
-import { DeleteScopeButtons, EventForm } from "../components/events";
+import { DeleteScopeButtons, EventForm, type EventPrefill } from "../components/events";
 import { AssignedTaskSchedule } from "../components/AssignedTaskSchedule";
 import { TagList } from "../components/tags";
+import { GoalStepSupport } from "../components/GoalStepSupport";
 import { Icon } from "../components/icons";
 import {
   Badge,
@@ -49,20 +50,29 @@ const PAGE = "relative max-w-3xl mx-auto pt-[1.5vh]";
 
 /* ─── NewEventPage ──────────────────────────────────────── */
 
+export function NewTaskForm({ day, time, prefill, onSaved, onCancel }: {
+  day?: string | null;
+  time?: string | null;
+  prefill?: EventPrefill;
+  onSaved: (event: CalendarEvent) => void;
+  onCancel?: () => void;
+}) {
+  const calendars = useAsync(() => api.calendars.list(), []);
+  return <EventForm day={day} time={time} prefill={prefill} calendars={calendars.data} onSaved={onSaved} onCancel={onCancel} />;
+}
+
 export function NewEventPage() {
   useTitle(tr("Новая задача", "New task"));
   const { query } = useLocation();
-  const calendars = useAsync(() => api.calendars.list(), []);
   const toast = useToast();
 
   return (
     <div className={PAGE}>
       <PageHeader title={tr("Новая задача", "New task")} />
       <GlassCard>
-        <EventForm
+        <NewTaskForm
           day={query.get("day")}
           time={query.get("time")}
-          calendars={calendars.data}
           onSaved={(event) => {
             toast(tr("Задача создана", "Task created"));
             navigate(`/events/${event.id}`, { replace: true });
@@ -304,6 +314,7 @@ export function EventPage({ id }: { id: number }) {
             {item.description}
           </p>
         )}
+        {item.source === "assistant" && item.description && <GoalStepSupport title={item.title} explanation={item.description} />}
       </GlassCard>
 
       <div className="mt-6 space-y-6">

@@ -7,6 +7,7 @@ import { useAsync, useTasksChanged } from "../lib/hooks";
 import { TimeGrid } from "./TimeGrid";
 import { Button, Dialog } from "./ui";
 import { EventForm } from "./events";
+import { GoalStepSupport } from "./GoalStepSupport";
 
 // Build preview blocks from the edited wall-clock fields. The server timestamps still refer to the original draft.
 function previewEvent(item: DraftItem, position: number): CalendarEvent {
@@ -129,7 +130,10 @@ export function GoalPlan({ items, change, edit }: {
               <span className="event-time">{weekly && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
               <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>
             </button>
-            <span className="goal-note"><small>{tr("Пояснение", "Explanation")}</small>{item.explanation || "—"}</span>
+            <div className="goal-note">
+              <small>{tr("Пояснение", "Explanation")}</small>{item.explanation || "—"}
+              <GoalStepSupport title={item.title} explanation={item.explanation} />
+            </div>
             <span className="goal-note"><small>{tr("Что даст этот шаг", "What you gain")}</small>{item.benefit || "—"}</span>
           </li>;
         })}</ul>

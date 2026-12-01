@@ -27,9 +27,11 @@ import { DeleteScopeButtons } from "../components/events";
 import { RecommendationList } from "../components/recommendations";
 import { RichText } from "../components/RichText";
 import { GoalPlan } from "../components/GoalPlan";
+import { GoalStepSupport } from "../components/GoalStepSupport";
+import { AssistantForm } from "../components/AssistantForm";
 import { TagList } from "../components/tags";
 import { Icon } from "../components/icons";
-import { Badge, Button, Dialog, Switch, useErrorToast } from "../components/ui";
+import { Badge, Button, Dialog, Switch, useErrorToast, useToast } from "../components/ui";
 import {
   TEMPORARY_ERROR,
   dayKey,
@@ -203,7 +205,11 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || !loaded) return;
-    list.scrollTo({ top: list.scrollHeight, behavior: placed.current ? "smooth" : "auto" });
+    const formMessage = list.lastElementChild;
+    const top = formMessage?.hasAttribute("data-guided-form")
+      ? list.scrollTop + formMessage.getBoundingClientRect().top - list.getBoundingClientRect().top
+      : list.scrollHeight;
+    list.scrollTo({ top, behavior: placed.current ? "smooth" : "auto" });
     placed.current = true;
   }, [messages, busy, loaded]);
 
@@ -321,6 +327,19 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
       setBusy(false);
     }
   };
+
+  const toast = useToast();
+  const oauthConnection = panel ? null : query.get("connected");
+  const oauthError = panel ? null : query.get("error");
+  useEffect(() => {
+    if (!oauthConnection && !oauthError) return;
+    if (oauthError) reportError(oauthError);
+    else toast(tr("Календарь подключён", "Calendar connected"));
+    const next = new URLSearchParams(query);
+    next.delete("connected");
+    next.delete("error");
+    navigate(next.size ? `/assistant?${next}` : "/assistant", { replace: true });
+  }, [oauthConnection, oauthError]);
 
   const initial = panel ? null : query.get("q");
   const handled = useRef<string | null>(null);
@@ -466,6 +485,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
             onReply={replace}
             onAppend={(reply) => push({ id: ++messageId, role: "assistant", reply, serverId: reply.message_id })}
             onSend={position === messages.length - 1 && !busy ? send : undefined}
+            active={message.id === lastAssistant?.id}
             send={busy ? undefined : send}
           />
         ))}
@@ -524,17 +544,25 @@ const DRAFT_TIME =
 
 /* ─── ChatMessage ────────────────────────────────────────── */
 
+function showUserMessage(text: string) {
+  if (/^\/step \d+$/.test(text)) return tr("Разбери этот шаг подробнее", "Go into this step in more detail");
+  if (text === "/week") return tr("Покажи задачи на неделю", "Show my tasks for the week");
+  return text;
+}
+
 function ChatMessage({
   message,
   onReply,
   onAppend,
   onSend,
+  active,
   send,
 }: {
   message: Message;
   onReply: (id: number, reply: AssistantReply) => void;
   onAppend: (reply: AssistantReply) => void;
   onSend?: (text: string) => void;
+  active: boolean;
   send?: (text: string) => void;
 }) {
   if (message.role === "user") {
@@ -553,7 +581,7 @@ function ChatMessage({
               <VoiceBubble src={message.voice.src} duration={message.voice.duration} />
             </div>
           )}
-          {message.text && <p className={cn("relative whitespace-pre-wrap", message.file && "mt-1.5")}>{message.text}</p>}
+          {message.text && <p className={cn("relative whitespace-pre-wrap", message.file && "mt-1.5")}>{showUserMessage(message.text)}</p>}
         </div>
       </div>
     );
@@ -615,7 +643,7 @@ function ChatMessage({
   }
 
   return (
-    <div className="flex justify-start">
+    <div className="flex justify-start" data-guided-form={active && reply.assistant_form ? "" : undefined}>
       <div
         className={cn(
           "relative overflow-hidden rounded-2xl rounded-bl-sm p-4 text-sm max-w-[92%] w-full",
@@ -650,7 +678,7 @@ function ChatMessage({
                 {reply.kind === "updated" ? reply.text ?? tr("Изменила", "Updated") : tr("Добавила в календарь", "Added to the calendar")}
               </p>
               {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
-              <AssistantEvents events={reply.events} />
+              {reply.goal_plan ? <SavedGoalPlan events={reply.events} send={send} /> : <AssistantEvents events={reply.events} />}
               {reply.kind === "updated" && reply.moved && (
                 <MoveBackButton moved={reply.moved} onDone={(next) => onReply(message.id, next)} />
               )}
@@ -709,6 +737,12 @@ function ChatMessage({
             reply.kind === "not_found" ||
             reply.kind === "edit_error" ||
             reply.kind === "cancelled") && <RichText text={reply.text} />}
+          {reply.assistant_form && <AssistantForm
+            form={reply.assistant_form}
+            messageId={message.serverId}
+            active={active}
+            send={send}
+          />}
           {reply.kind === "nothing" && (
             <p>
               {tr(
@@ -733,6 +767,28 @@ function ChatMessage({
         </div>
       </div>
     </div>
+  );
+}
+
+function SavedGoalPlan({ events, send }: { events: AssistantEvent[]; send?: (input: string) => void }) {
+  const firstDay = events.length ? dayKey(new Date(events[0].start)) : null;
+  return (
+    <section className="space-y-2">
+      <p>{tr("Где найти план: открой «Календарь», выбери дату и нажми на задачу. Для нового плана напиши цель в «Ассистенте».", "To find your plan, open Calendar, choose a date, and select a task. To make another plan, tell Assistant your goal.")}</p>
+      <Link to={firstDay ? `/calendar?day=${firstDay}` : "/calendar"} className="text-sky-700 underline dark:text-sky-300">
+        {tr("Открыть план в календаре", "Open plan in Calendar")}
+      </Link>
+      <p className="font-medium">{tr("Какой шаг разобрать подробнее?", "Which step should we go into next?")}</p>
+      <ul className="space-y-2">
+        {events.map(event => <li key={event.id} className="rounded-lg border border-sky-500/20 p-2.5">
+          <Link to={`/events/${event.id}`} className="font-medium text-sky-700 underline dark:text-sky-300">{event.title}</Link>
+          <GoalStepSupport title={event.title} />
+          <Button size="sm" variant="ghost" disabled={!send} onClick={() => send?.(`/step ${event.id}`)}>
+            {tr("Разобрать в чате", "Explore in chat")}
+          </Button>
+        </li>)}
+      </ul>
+    </section>
   );
 }
 

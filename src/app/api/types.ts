@@ -290,7 +290,11 @@ export interface ChatQuestion {
 }
 
 /** What the assistant answers; any kind may carry a team question and ready answers to send with one tap. */
-export type AssistantReply = AssistantReplyBody & { onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
+export type AssistantForm =
+  | { kind: "calendar"; provider: "google" | "yandex" | "apple" }
+  | { kind: "deadline"; title: string; date: string; time?: string | null; description?: string | null };
+
+export type AssistantReply = AssistantReplyBody & { assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
 
 type AssistantReplyBody =
   | {
@@ -307,6 +311,7 @@ type AssistantReplyBody =
     }
   | {
       kind: "created" | "updated";
+      goal_plan?: boolean;
       events: AssistantEvent[];
       event_ids: number[];
       /** "Перенесла «…» на …" after the move buttons */

@@ -6,7 +6,7 @@ import { TelegramPrompt } from "../components/TelegramPrompt";
 // Temporarily off: "Перенос из чатов с нейросетями" only kept links, it never read the chats
 // import { AiChatTransfer } from "../components/AiChatTransfer";
 import { Icon } from "../components/icons";
-import type { Integration } from "../api/types";
+import type { AssistantForm, Integration } from "../api/types";
 import {
   Badge,
   Button,
@@ -234,6 +234,40 @@ export function IntegrationsPage() {
   );
 }
 
+type CalendarProvider = Extract<AssistantForm, { kind: "calendar" }>["provider"];
+
+export function CalendarConnectionForm({ provider, onPlan }: {
+  provider: CalendarProvider;
+  onPlan?: () => void;
+}) {
+  const integrations = useAsync(() => api.integrations.list(), []);
+  if (integrations.error) return <ErrorNote message={integrations.error} onRetry={integrations.reload} />;
+  if (!integrations.data) return <Loading />;
+  // Apple Calendar displays events from the same Google account Deyla connects to.
+  const slug = provider === "apple" ? "google" : provider;
+  const items = mergeIntegrations(integrations.data);
+  const item = items.find(entry => entry.slug === slug);
+  if (!item) return null;
+  const connected = item.connection?.status === "connected";
+  return (
+    <section className="space-y-3">
+      {provider === "apple" && <div>
+        <h3 className="mb-1 font-semibold">Apple Calendar</h3>
+        <AppleViaGoogle />
+      </div>}
+      <IntegrationCard item={item} onChanged={integrations.reload} embedded />
+      <p className="text-xs text-gray-600 dark:text-gray-300">
+        {tr("Где найти на сайте", "Where to find it")} · <Link className="underline" to="/account#integrations">
+          {tr("Профиль → Интеграции", "Account → Integrations")}
+        </Link> · <Link className="underline" to="/integrations">{tr("Настроить подключения", "Manage connections")}</Link>
+      </p>
+      {connected && onPlan && <Button variant="primary" size="sm" onClick={onPlan}>
+        {tr("Посмотреть ближайшие задачи", "Show upcoming tasks")}
+      </Button>}
+    </section>
+  );
+}
+
 /* ─── Samsung Calendar ──────────────────────────────────── */
 
 // Samsung Calendar has no API of its own: it shows the calendars of the phone's accounts (Google) and subscriptions.
@@ -274,7 +308,7 @@ function SamsungCard() {
         {tr("Через Google-аккаунт:", "Through the Google account:")}
       </p>
       <ol className="mb-3 space-y-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed list-decimal pl-4">
-        <li>{tr("Подключите выше Google Calendar.", "Connect Google Calendar above.")}</li>
+        <li>{tr("Подключите Google Calendar.", "Connect Google Calendar.")}</li>
         <li>
           {tr(
             "В Samsung Calendar: ☰ → ⚙ Настройки → Управление календарями (или «Календари») → включите календарь вашего Google-аккаунта.",
@@ -306,7 +340,7 @@ function AppleViaGoogle() {
         {tr("Через Google-аккаунт:", "Through the Google account:")}
       </p>
       <ol className="mb-3 space-y-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed list-decimal pl-4">
-        <li>{tr("Подключите выше Google Calendar — задачи Deyla попадут в ваш Google-календарь.", "Connect Google Calendar above — Deyla tasks will go to your Google calendar.")}</li>
+        <li>{tr("Подключите Google Calendar — задачи Deyla попадут в ваш Google-календарь.", "Connect Google Calendar — Deyla tasks will go to your Google calendar.")}</li>
         <li>
           {tr(
             "Настройки → Календарь → Учётные записи → Добавить учётную запись → Google. Войдите тем же Google-аккаунтом и включите «Календари».",
@@ -336,10 +370,12 @@ function IntegrationCard({
   item,
   onEdit,
   onChanged,
+  embedded = false,
 }: {
   item: Integration;
-  onEdit: () => void;
+  onEdit?: () => void;
   onChanged: () => void;
+  embedded?: boolean;
 }) {
   const connection = item.connection;
   const toast = useToast();
@@ -356,7 +392,7 @@ function IntegrationCard({
       const result = await api.integrations.connect(
         item.slug,
         {},
-        window.location.pathname,
+        embedded ? "/app/assistant" : window.location.pathname,
       );
       if ("authorization_url" in result) {
         window.location.assign(result.authorization_url);
@@ -525,7 +561,7 @@ function IntegrationCard({
       </div>
       )}
 
-      {connection && (
+      {connection && !embedded && (
         <div className="mt-4 pt-3 border-t border-white/20 dark:border-white/10 flex items-center justify-between gap-2">
           <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400 cursor-pointer select-none">
             <input

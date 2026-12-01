@@ -214,7 +214,14 @@ const clock = (date: Date) => formatTime(date);
 
 const CLOCK_VALUE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function initialState(event?: CalendarEvent, day?: string | null, time?: string | null): FormState {
+export type EventPrefill = {
+  title: string;
+  deadlineDate: string;
+  deadlineTime?: string | null;
+  description?: string | null;
+};
+
+function initialState(event?: CalendarEvent, day?: string | null, time?: string | null, prefill?: EventPrefill): FormState {
   if (event) {
     const start = new Date(event.start_at);
     const end = new Date(event.end_at);
@@ -250,21 +257,21 @@ function initialState(event?: CalendarEvent, day?: string | null, time?: string 
   return {
     visibility: "private",
     sharedFriendIds: [],
-    title: "",
+    title: prefill?.title ?? "",
     date,
     time: start,
     endTime: end,
     endDate: "",
     multiDay: false,
-    deadlineDate: "",
-    deadlineTime: "",
+    deadlineDate: prefill?.deadlineDate ?? "",
+    deadlineTime: prefill?.deadlineTime ?? "",
     fixed: false,
     tagIds: [],
     color: null,
     calendarId: "",
     priority: "medium",
     location: "",
-    description: "",
+    description: prefill?.description ?? "",
     reminder: "",
     repeat: NO_REPEAT,
   };
@@ -320,6 +327,7 @@ export function EventForm({
   event,
   day,
   time,
+  prefill,
   calendars = [],
   onSaved,
   onCancel,
@@ -327,12 +335,13 @@ export function EventForm({
   event?: CalendarEvent;
   day?: string | null;
   time?: string | null;
+  prefill?: EventPrefill;
   calendars?: Calendar[];
   onSaved: (event: CalendarEvent) => void;
   onCancel?: () => void;
 }) {
   const { user } = useAuth();
-  const [state, setState] = useState(() => initialState(event, day, time));
+  const [state, setState] = useState(() => initialState(event, day, time, prefill));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -344,7 +353,7 @@ export function EventForm({
     { label: tr("Сегодня", "Today"), value: dayKey(today) },
     { label: tr("Завтра", "Tomorrow"), value: dayKey(addDays(today, 1)) },
   ];
-  const hasDetails = !!(event && (event.deadline_at || event.is_fixed || event.location || event.reminder_minutes != null || isHighPriority(event.priority)));
+  const hasDetails = Boolean(prefill?.deadlineDate) || !!(event && (event.deadline_at || event.is_fixed || event.location || event.reminder_minutes != null || isHighPriority(event.priority)));
 
 
   const changeTime = (value: string) =>
