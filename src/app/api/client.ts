@@ -4,6 +4,7 @@ import type { CompletionReport } from "./types";
 import type { TaskReassignment } from "./types";
 import type { BlogPost, BlogPostSave, BlogStats } from "@/types/blog";
 import type { TableData, TableInfo } from "@/pages/Admin/sheet";
+import type { JourneyFilters, JourneyReport, JourneySnapshot } from "@/lib/journeyTypes";
 import type { AnalyticsDefinition, AnalyticsResponse } from "@/pages/Admin/analyticsTypes";
 import type {
   AdminNote,
@@ -552,7 +553,29 @@ export const api = {
     link: () => request<TelegramLink>("/api/telegram/link", { method: "POST" }, "telegram_link"),
     unlink: () => request<void>("/api/telegram", { method: "DELETE" }, "telegram_unlink"),
   },
+  journeys: {
+    async record(snapshot: JourneySnapshot) {
+      // Telemetry must not refresh a session or change the authentication store.
+      const init = {
+        ...json("POST", snapshot),
+        credentials: "same-origin",
+        keepalive: true,
+      } as const;
+      let response = await fetch("/api/journeys/visits", init);
+      if (response.status === 401 && snapshot.expect_authenticated) {
+        if (!await refreshSession()) return false;
+        response = await fetch("/api/journeys/visits", init);
+        if (response.status === 401) return false;
+      }
+      return response.ok || (response.status >= 400 && response.status < 500 && response.status !== 429);
+    },
+  },
   admin: {
+    journeys: (filters: JourneyFilters) => {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+      return request<JourneyReport>(`/api/admin/analytics/journeys?${params}`);
+    },
     analytics: (filters: { start_date: string; end_date: string; timezone: string; definition: AnalyticsDefinition; models: string[] }) => {
       const params = new URLSearchParams({ start_date: filters.start_date, end_date: filters.end_date, timezone: filters.timezone, definition: filters.definition });
       filters.models.forEach(model => params.append("model", model));

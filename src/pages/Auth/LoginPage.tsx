@@ -66,7 +66,7 @@ const LoginPage: React.FC = () => {
       )}
 
       {/* ─── Форма ───────────────────────────── */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form data-journey-action="auth.sign_in" data-journey-target="/app/*" onSubmit={handleSubmit} className="space-y-4">
         <FormField id="email" label="Email" required>
           {(field) => (
             <Input

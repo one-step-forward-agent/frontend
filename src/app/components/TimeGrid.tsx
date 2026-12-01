@@ -411,6 +411,8 @@ export function TimeGrid({
             <div
               key={day.getTime()}
               role="gridcell"
+              data-journey-action={onPickTime ? "calendar.pick_time" : undefined}
+              data-journey-target={onPickTime ? "/app/events/new" : undefined}
               className={cn(
                 "relative min-w-0",
                 onPickTime && "cursor-pointer",

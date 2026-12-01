@@ -106,7 +106,7 @@ export function TeamsPage() {
           </div>
         )}
         <GlassCard title={tr("Создать команду", "Create a team")}>
-          <form onSubmit={create} className="grid gap-3 sm:grid-cols-3 sm:items-start">
+          <form data-journey-action="team.create" data-journey-target="/app/teams/:id" onSubmit={create} className="grid gap-3 sm:grid-cols-3 sm:items-start">
             <Field label={tr("Название", "Name")}>
               <input className={INPUT} required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder={tr("Разработка", "Development")} />
             </Field>
@@ -538,6 +538,7 @@ function MembersTab({ team, onChanged }: { team: TeamDetail; onChanged: () => vo
                     size="sm"
                     icon="trash"
                     label={member.me ? tr("Выйти", "Leave") : tr("Удалить", "Remove")}
+                    journeyTransition={member.me ? { action: "team.leave", target: "/app/teams" } : undefined}
                     onConfirm={async () => {
                       if (!(await run(`remove-${member.id}`, async () => (await api.teams.removeMember(team.id, member.id), true)))) return;
                       notifyTeamsChanged();
@@ -624,6 +625,7 @@ function MembersTab({ team, onChanged }: { team: TeamDetail; onChanged: () => vo
             <ConfirmButton
               icon="trash"
               label={tr("Удалить команду", "Delete the team")}
+              journeyTransition={{ action: "team.remove", target: "/app/teams" }}
               onConfirm={async () => {
                 if (await run("delete", async () => (await api.teams.remove(team.id), true))) {
                   notifyTeamsChanged();
@@ -793,6 +795,8 @@ export function JoinTeamPage({ token }: { token: string }) {
           ) : (
             <form
               className="space-y-3"
+              data-journey-action="team.join"
+              data-journey-target="/app/teams/:id"
               onSubmit={async (event) => {
                 event.preventDefault();
                 const team = await run("join", () => api.teams.join(token, name.trim()));

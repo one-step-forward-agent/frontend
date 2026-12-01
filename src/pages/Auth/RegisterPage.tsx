@@ -142,7 +142,7 @@ const RegisterPage: React.FC = () => {
       </div>
 
       {/* ─── Форма ───────────────────────────── */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form data-journey-action={codeStep ? "auth.sign_up" : "auth.email_code"} data-journey-target="/app/*" onSubmit={handleSubmit} className="space-y-4">
         {/* Hidden from people and screen readers; a bot that fills it is turned away */}
         <div aria-hidden="true" className="absolute -left-[9999px] w-px h-px overflow-hidden">
           <label htmlFor="website">Сайт</label>

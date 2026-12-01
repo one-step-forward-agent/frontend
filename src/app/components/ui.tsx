@@ -564,6 +564,7 @@ export function ConfirmButton({
   label,
   confirmLabel = tr("Точно?", "Sure?"),
   onConfirm,
+  journeyTransition,
   busy,
   icon,
   size,
@@ -572,6 +573,7 @@ export function ConfirmButton({
   label?: string;
   confirmLabel?: string;
   onConfirm: () => void;
+  journeyTransition?: { action: string; target: string };
   busy?: boolean;
   icon?: IconName;
   size?: ButtonSize;
@@ -590,6 +592,8 @@ export function ConfirmButton({
       size={size}
       busy={busy}
       icon={icon}
+      data-journey-action={journeyTransition?.action}
+      data-journey-target={journeyTransition?.target}
       onClick={() => {
         setArmed(false);
         onConfirm();

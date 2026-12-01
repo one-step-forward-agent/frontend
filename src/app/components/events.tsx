@@ -151,10 +151,12 @@ export function EventList({ events, showDate, extra, startBeforeComplete = true 
 export function DeleteScopeButtons({
   busy,
   several = false,
+  journeyTarget,
   onPick,
 }: {
   busy: DeleteScope | null;
   several?: boolean;
+  journeyTarget?: string;
   onPick: (scope: DeleteScope) => void;
 }) {
   const options: { scope: DeleteScope; label: string }[] = [
@@ -172,6 +174,8 @@ export function DeleteScopeButtons({
           icon={option.scope === "all" ? "trash" : undefined}
           busy={busy === option.scope}
           disabled={busy !== null && busy !== option.scope}
+          data-journey-action={journeyTarget ? `task.remove_${option.scope}` : undefined}
+          data-journey-target={journeyTarget}
           onClick={() => onPick(option.scope)}
         >
           {option.label}
@@ -390,7 +394,12 @@ export function EventForm({
   const localCalendars = calendars.filter((calendar) => calendar.provider === "local");
 
   return (
-    <form className="form" onSubmit={submit}>
+    <form
+      className="form"
+      onSubmit={submit}
+      data-journey-action={event ? undefined : createdEvent ? "task.retry_upload" : "task.create"}
+      data-journey-target={event ? undefined : "/app/events/:id"}
+    >
       <fieldset disabled={saving || !!createdEvent} className="contents">
       <Field label={tr("Название", "Title")}>
         <input value={state.title} onChange={(e) => set("title", e.target.value)} placeholder={tr("Что сделать?", "What needs doing?")} maxLength={300} autoFocus required />
@@ -513,7 +522,13 @@ export function EventForm({
 
       <div className="form-actions">
         {onCancel && (
-          <Button variant="ghost" disabled={saving} onClick={() => createdEvent ? onSaved(createdEvent) : onCancel()}>
+          <Button
+            variant="ghost"
+            disabled={saving}
+            data-journey-action={createdEvent ? "task.open" : undefined}
+            data-journey-target={createdEvent ? "/app/events/:id" : undefined}
+            onClick={() => createdEvent ? onSaved(createdEvent) : onCancel()}
+          >
             {createdEvent ? tr("Открыть задачу", "Open task") : tr("Отмена", "Cancel")}
           </Button>
         )}

@@ -59,12 +59,13 @@ export const Start: React.FC = () => {
 
 const LiquidButton: React.FC<{
   onClick?: () => void;
+  journeyAction?: string;
   href?: string;
   target?: string;
   rel?: string;
   children: React.ReactNode;
   className?: string;
-}> = ({ onClick, href, target, rel, children, className }) => {
+}> = ({ onClick, journeyAction, href, target, rel, children, className }) => {
   const baseClass = cn(
     "group relative inline-flex items-center justify-center overflow-hidden",
     "px-6 h-12 md:h-14",
@@ -100,7 +101,7 @@ const LiquidButton: React.FC<{
   }
 
   return (
-    <button type="button" onClick={onClick} className={baseClass}>
+    <button type="button" onClick={onClick} data-journey-action={journeyAction} data-journey-target={journeyAction ? "/register" : undefined} className={baseClass}>
       {inner}
     </button>
   );
@@ -489,7 +490,7 @@ const Hero: React.FC<{ onStart: () => void }> = ({ onStart }) => (
         </p>
 
         <div className="mt-8">
-          <LiquidButton onClick={onStart} className="px-8 h-14 text-lg">
+          <LiquidButton onClick={onStart} journeyAction="landing.hero" className="px-8 h-14 text-lg">
             {tr("Начать бесплатно", "Start for free")}
             <ArrowRight size={20} className="transition-transform group-hover:translate-x-0.5" />
           </LiquidButton>
@@ -534,7 +535,7 @@ const HowItWorks: React.FC<{ onStart: () => void }> = ({ onStart }) => (
           <p className="text-lg text-gray-600 dark:text-gray-400 mb-6">
             {tr("Deyla сама определит дату, время и приоритет.", "Deyla will determine the date, time, and priority itself.")}
           </p>
-          <LiquidButton onClick={onStart}>
+          <LiquidButton onClick={onStart} journeyAction="landing.voice">
             <Mic size={18} />
             {tr("Попробовать голосом", "Try with voice")}
           </LiquidButton>
@@ -809,7 +810,7 @@ const SlideCaption: React.FC<{ eyebrow?: string; title: string; bullets?: string
     )}
     {description && <p className="text-sm md:text-base text-gray-600 dark:text-gray-400 mb-6 max-w-md">{description}</p>}
     
-    <LiquidButton onClick={onStart} className="mt-2">
+    <LiquidButton onClick={onStart} journeyAction="landing.use_case" className="mt-2">
       {tr("Начать бесплатно", "Start for free")}
       <ArrowRight size={18} className="transition-transform group-hover:translate-x-0.5" />
     </LiquidButton>
@@ -1380,7 +1381,7 @@ const FinalCTA: React.FC<{ onStart: () => void; onActiveChange?: (active: boolea
                 </div>
               ))}
             </div>
-            <LiquidButton onClick={onStart} className="px-8 md:px-10 h-14 md:h-16 text-lg md:text-xl bg-white/10 dark:bg-white/[0.05] ring-white/30 text-gray-900 dark:text-white">
+            <LiquidButton onClick={onStart} journeyAction="landing.final" className="px-8 md:px-10 h-14 md:h-16 text-lg md:text-xl bg-white/10 dark:bg-white/[0.05] ring-white/30 text-gray-900 dark:text-white">
               {tr("Начать бесплатно", "Start for free")}
               <ArrowRight size={22} className="ml-2 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true" />
             </LiquidButton>

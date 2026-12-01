@@ -197,6 +197,7 @@ export function EventPage({ id }: { id: number }) {
                 size="sm"
                 icon="trash"
                 confirmLabel={tr("Удалить?", "Delete?")}
+                journeyTransition={{ action: "task.remove", target: "/app/calendar" }}
                 busy={pending === "delete-one"}
                 onConfirm={() => remove()}
               >
@@ -217,6 +218,7 @@ export function EventPage({ id }: { id: number }) {
         <div className="mt-4 flex flex-wrap gap-1.5">
           <DeleteScopeButtons
             busy={pending?.startsWith("delete-") ? (pending.slice(7) as DeleteScope) : null}
+            journeyTarget="/app/calendar"
             onPick={(scope) => remove(scope)}
           />
         </div>

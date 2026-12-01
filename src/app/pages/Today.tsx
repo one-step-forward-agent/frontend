@@ -109,10 +109,10 @@ export function TodayPage() {
         actions={
           // Tomorrow and this week open in the calendar: the day itself and its week
           <>
-            <Link to={calendarLink("day", addDays(now, 1))} className="chip-toggle inline-flex items-center gap-1.5">
+            <Link data-journey-action="calendar.tomorrow" to={calendarLink("day", addDays(now, 1))} className="chip-toggle inline-flex items-center gap-1.5">
               <Icon name="right" size={14} /> {tr("Завтра", "Tomorrow")}
             </Link>
-            <Link to={calendarLink("week", now)} className="chip-toggle inline-flex items-center gap-1.5">
+            <Link data-journey-action="calendar.week" to={calendarLink("week", now)} className="chip-toggle inline-flex items-center gap-1.5">
               <Icon name="calendar" size={14} /> {tr("Неделя", "Week")}
             </Link>
           </>
@@ -145,7 +145,7 @@ export function TodayPage() {
               : tr("Задачи", "Tasks")
           }
           actions={
-            <Link to={calendarLink("day", now)} className="text-xs font-medium text-sky-700 dark:text-sky-300 hover:underline">
+            <Link data-journey-action="calendar.by_hour" to={calendarLink("day", now)} className="text-xs font-medium text-sky-700 dark:text-sky-300 hover:underline">
               {tr("По часам", "By the hour")}
             </Link>
           }

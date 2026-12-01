@@ -12,6 +12,7 @@ import { LanguageToggle, ThemeProvider, ThemeToggle } from "@/theme";
 import { tr } from "@/i18n";
 import { installAdminApiMock } from "@/dev/mockAdminApi";
 import { api } from "@/app/api/client";
+import { JourneyTracking } from "@/lib/JourneyTracking";
 import { captureCampaign, campaignAttribution } from "@/lib/attribution";
 import { DEV_AUTH_BYPASS } from "@/config/devAuth";
 
@@ -23,6 +24,7 @@ const AppRoutes = lazy(() => import("@/app/AppRoutes"));
 const TermsOfUsePage = lazy(() => import("@/pages/Documents/TermsOfUsePage"));
 const PersonalDataConsentPage = lazy(() => import("@/pages/Documents/PersonalDataConsentPage"));
 const AdminDashboard = lazy(() => import("@/pages/Admin/AdminDashboard"));
+const AdminJourneys = lazy(() => import("@/pages/Admin/AdminJourneys"));
 const AdminAnalytics = lazy(() => import("@/pages/Admin/AdminAnalytics"));
 const ProactivityAdmin = lazy(() => import("@/pages/Admin/ProactivityAdmin"));
 const ResearchAdmin = lazy(() => import("@/pages/Admin/ResearchAdmin"));
@@ -160,6 +162,7 @@ function Routing() {
   return (
     <Suspense fallback={<FullScreenLoader />}>
       <CampaignTracking />
+      <JourneyTracking />
       <NavigationBridge />
       <Routes>
         <Route path="/" element={<RootRoute />} />
@@ -185,6 +188,7 @@ function Routing() {
         <Route element={<AdminBypassLayout />}>
           <Route path="/dashboard" element={<AdminDashboard />} />
           <Route path="/dashboard/analytics" element={<AdminAnalytics />} />
+          <Route path="/dashboard/analytics/journeys" element={<AdminJourneys />} />
           <Route path="/dashboard/*" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard/proactivity" element={<ProactivityAdmin />} />
           <Route path="/dashboard/research" element={<ResearchAdmin />} />

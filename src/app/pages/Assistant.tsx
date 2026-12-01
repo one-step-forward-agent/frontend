@@ -393,6 +393,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
           <span className="ml-auto flex items-center gap-1">
             <Link
               to="/events/new"
+              data-journey-action="assistant.task"
               className="inline-flex items-center gap-1 px-2 h-8 rounded-lg text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-500/10"
               title={tr("Новая задача вручную", "New task by hand")}
             >
@@ -401,6 +402,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
             {clearButton}
             <Link
               to="/assistant"
+              data-journey-action="assistant.full_screen"
               className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-500/10"
               aria-label={tr("Открыть чат на весь экран", "Open the chat full screen")}
               title={tr("На весь экран", "Full screen")}
@@ -853,6 +855,7 @@ function AgendaReply({
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Link
             to="/calendar?view=week"
+            data-journey-action="assistant.week"
             className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/10"
           >
             <Icon name="calendar" size={13} /> {tr("Неделя в календаре", "Week in the calendar")}
@@ -1579,6 +1582,7 @@ function RemindersReply({ initial }: { initial: ReminderSettings }) {
       />
       <Link
         to="/account#reminders"
+        data-journey-action="assistant.settings"
         className={cn(
           "relative inline-flex items-center gap-1.5 overflow-hidden",
           "px-3 h-8 rounded-xl text-xs font-medium",

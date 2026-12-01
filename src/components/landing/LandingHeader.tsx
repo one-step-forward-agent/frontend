@@ -139,6 +139,8 @@ export const LandingHeader: React.FC = () => {
         <button
           type="button"
           onClick={onMobileCta}
+          data-journey-action="landing.sign_in"
+          data-journey-target="/login"
           className={cn(CTA_GLASS, "md:hidden px-4")}
         >
           <span aria-hidden="true" className={CTA_SHEEN} />
@@ -151,6 +153,8 @@ export const LandingHeader: React.FC = () => {
         <button
           type="button"
           onClick={onDesktopCta}
+          data-journey-action="landing.header"
+          data-journey-target="/register"
           className={cn(CTA_GLASS, "hidden md:inline-flex px-5")}
         >
           <span aria-hidden="true" className={CTA_SHEEN} />

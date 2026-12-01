@@ -96,6 +96,9 @@ export const SignInButtons: React.FC<SignInButtonsProps> = ({ returnTo, register
             key={id}
             type="button"
             onClick={() => signIn(id)}
+            data-journey-action={`auth.${register ? "register" : "login"}_${id}`}
+            data-journey-target="/app/*"
+            data-journey-redirect
             disabled={busy !== null}
             aria-label={register ? signUp : label}
             className={cn(

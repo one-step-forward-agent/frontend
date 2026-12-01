@@ -204,7 +204,7 @@ function FriendSettings({ friend, accountCheck, onChanged }: { friend: Friend; a
           <Button type="button" variant="ghost" disabled={pending === "remove"} onClick={() => setConfirmRemoval(false)}>
             {tr("Отмена", "Cancel")}
           </Button>
-          <Button type="button" variant="danger" busy={pending === "remove"} onClick={async () => {
+          <Button type="button" variant="danger" busy={pending === "remove"} data-journey-action="friend.remove" data-journey-target="/app/friends" onClick={async () => {
             if (await run("remove", async () => (await api.friends.remove(friend.id), true))) navigate("/friends");
           }}>{tr("Удалить друга и общие файлы", "Remove friend and shared files")}</Button>
         </div>
