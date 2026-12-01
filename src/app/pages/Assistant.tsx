@@ -26,9 +26,10 @@ import type {
 import { DeleteScopeButtons } from "../components/events";
 import { RecommendationList } from "../components/recommendations";
 import { RichText } from "../components/RichText";
+import { GoalPlan } from "../components/GoalPlan";
 import { TagList } from "../components/tags";
 import { Icon } from "../components/icons";
-import { Badge, Button, Switch, useErrorToast } from "../components/ui";
+import { Badge, Button, Dialog, Switch, useErrorToast } from "../components/ui";
 import {
   TEMPORARY_ERROR,
   dayKey,
@@ -266,7 +267,10 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
     }
   };
 
-  const send = async (input: string, attached: File[] = []) => {
+  const lastAssistant = messages.slice().reverse().find(message => message.role === "assistant");
+  const onboardingPlanning = lastAssistant?.role === "assistant" && lastAssistant.reply.onboarding_planning === true;
+
+  const send = async (input: string, attached: File[] = [], plan = false) => {
     const value = input.trim();
     if ((!value && !attached.length) || busy) return;
     setText("");
@@ -274,7 +278,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
     push({ id: ++messageId, role: "user", text: value, files: attached.map(file => ({ name: file.name, size: file.size })) });
     setBusy(true);
     try {
-      const { message_id: serverId, ...reply } = attached.length ? await api.assistant.chatFiles(attached, value) : await api.assistant.chat(value);
+      const { message_id: serverId, ...reply } = attached.length ? await api.assistant.chatFiles(attached, value) : await api.assistant.chat(value, plan);
       push({ id: ++messageId, role: "assistant", reply: reply as AssistantReply, serverId });
       if (reply.kind === "completed" || reply.kind === "reminder") notifyTasksChanged();
       const events = "events" in reply && Array.isArray(reply.events) ? (reply.events as { tag_ids?: number[] }[]) : [];
@@ -505,7 +509,7 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
             </button>
           ))}
         </div>
-        <Composer value={text} onChange={setText} files={files} onFiles={setFiles} onSend={() => send(text, files)} onVoice={sendVoice} busy={busy} inputRef={inputRef} />
+        <Composer value={text} onChange={setText} files={files} onFiles={setFiles} onSend={() => send(text, files, onboardingPlanning)} onVoice={sendVoice} busy={busy} onboardingPlanning={onboardingPlanning} inputRef={inputRef} />
       </div>
     </div>
   );
@@ -1859,7 +1863,9 @@ function Proposal({
   const isChange = items.some((item) => item.event_id);
   const targets = reply.targets ?? [];
   // Several new tasks (steps of a big one): first how they fit the calendar, editing on demand
-  const plan = !isChange && items.length >= 3;
+  const goalPlan = reply.goal_plan === true && items.length > 0;
+  const plan = !goalPlan && !isChange && items.length >= 3;
+  const [goalEditor, setGoalEditor] = useState<number | null>(null);
   const [editing, setEditing] = useState(!plan);
 
   // Saved at once: the choice is also the default for the next drafts
@@ -1875,26 +1881,7 @@ function Proposal({
     }
   };
 
-  return (
-    <div className="space-y-3">
-      <RichText
-        text={
-          reply.answer ??
-          (items.length > 1
-            ? tr("Вот что я поняла — проверьте задачи и добавьте:", "Here is what I understood — check the tasks and add them:")
-            : tr("Вот что я поняла — проверьте и добавьте:", "Here is what I understood — check and add it:"))
-        }
-      />
-      {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
-
-      {plan && <DraftPreview items={items} />}
-      {plan && (
-        <Button variant="ghost" size="sm" icon={editing ? "left" : "settings"} onClick={() => setEditing(!editing)}>
-          {editing ? tr("Свернуть правку", "Close editing") : tr("Поправить шаги", "Edit the steps")}
-        </Button>
-      )}
-
-      {editing && items.map((item, index) => (
+  const renderEditor = (item: DraftItem, index: number) => (
         <div
           key={index}
           className={cn("relative overflow-hidden rounded-xl p-3 space-y-2", GLASS_BODY)}
@@ -1929,7 +1916,13 @@ function Proposal({
                 type="date"
                 value={item.date}
                 required
-                onChange={(e) => e.target.value && patch(index, { date: e.target.value })}
+                onChange={(e) => {
+                  const date = e.target.value;
+                  if (date) {
+                    const offset = item.end_date ? Math.round((Date.parse(item.end_date) - Date.parse(item.date)) / 86400000) : 0;
+                    patch(index, { date, end_date: item.end_date ? dayKey(addDays(parseDayKey(date)!, offset)) : null });
+                  }
+                }}
                 onClick={(e) => openPicker(e.currentTarget)}
                 className={cn(
                   "w-full h-9 px-3 text-sm rounded-lg",
@@ -2027,7 +2020,10 @@ function Proposal({
                   variant="ghost"
                   size="sm"
                   icon="trash"
-                  onClick={() => setItems(items.filter((_, position) => position !== index))}
+                  onClick={() => {
+                    setItems(items.filter((_, position) => position !== index));
+                    setGoalEditor(null);
+                  }}
                 >
                   {tr("Убрать", "Remove")}
                 </Button>
@@ -2035,7 +2031,40 @@ function Proposal({
             </div>
           )}
         </div>
-      ))}
+  );
+
+  return (
+    <div className="space-y-3">
+      <RichText
+        text={
+          reply.answer ??
+          (items.length > 1
+            ? tr("Вот что я поняла — проверьте задачи и добавьте:", "Here is what I understood — check the tasks and add them:")
+            : tr("Вот что я поняла — проверьте и добавьте:", "Here is what I understood — check and add it:"))
+        }
+      />
+      {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
+
+      {goalPlan && reply.goal_reference && /^https?:\/\//i.test(reply.goal_reference.url) && (
+        <a className="relative inline-flex items-center gap-1 text-xs text-sky-700 underline dark:text-sky-300"
+          href={reply.goal_reference.url} target="_blank" rel="noopener noreferrer">
+          {reply.goal_reference.text}
+        </a>
+      )}
+
+      {plan && <DraftPreview items={items} />}
+      {plan && (
+        <Button variant="ghost" size="sm" icon={editing ? "left" : "settings"} onClick={() => setEditing(!editing)}>
+          {editing ? tr("Свернуть правку", "Close editing") : tr("Поправить шаги", "Edit the steps")}
+        </Button>
+      )}
+
+      {goalPlan && <GoalPlan items={items} change={setItems} edit={setGoalEditor} />}
+      {goalPlan && <Dialog open={goalEditor !== null} title={tr("Редактировать шаг", "Edit step")} onClose={() => setGoalEditor(null)}>
+        {goalEditor !== null && items[goalEditor] && renderEditor(items[goalEditor], goalEditor)}
+        <Button size="sm" className="mt-3" onClick={() => setGoalEditor(null)}>{tr("Готово", "Done")}</Button>
+      </Dialog>}
+      {!goalPlan && editing && items.map(renderEditor)}
 
       {!isChange && targets.length > 0 && (
         <fieldset className="space-y-1.5">
@@ -2258,6 +2287,7 @@ function Composer({
   onSend,
   onVoice,
   busy,
+  onboardingPlanning,
   inputRef,
 }: {
   value: string;
@@ -2268,6 +2298,7 @@ function Composer({
   /** A finished recording: sent at once as a voice message */
   onVoice: (audio: Blob, duration: number) => void;
   busy: boolean;
+  onboardingPlanning: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -2402,7 +2433,9 @@ function Composer({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         rows={1}
-        placeholder={recording ? tr("Говорите…", "Speak…") : narrow ? tr("Напишите Deyla…", "Message Deyla…") : tr("Запланировать, найти, перенести…", "Plan, find, move…")}
+        placeholder={recording ? tr("Говорите…", "Speak…") :
+          onboardingPlanning ? tr("Перечислите дела или назовите цель…", "List your tasks or share a goal…") :
+            narrow ? tr("Напишите Deyla…", "Message Deyla…") : tr("Запланировать, найти, перенести…", "Plan, find, move…")}
         aria-label={tr("Сообщение", "Message")}
         maxLength={50000}
         className={cn(

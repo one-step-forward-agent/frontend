@@ -350,8 +350,10 @@ export const api = {
     openOffer: (id: number) => request<AssistantReply>(`/api/assistant/messages/${id}/proposal`, { method: "POST" }),
     dismissOffer: (id: number) => request<{ dismissed: boolean }>(`/api/assistant/messages/${id}/dismiss`, { method: "POST" }),
     /** Ответ ассистента и id сообщения, по которому его можно оценить. */
-    chat: (text: string) =>
-      request<AssistantReply & { message_id?: number }>("/api/assistant/chat", json("POST", { text }), "assistant_message"),
+    chat: (text: string, onboardingPlanning = false) =>
+      request<AssistantReply & { message_id?: number }>(
+        "/api/assistant/chat", json("POST", { text, onboarding_planning: onboardingPlanning }), "assistant_message",
+      ),
     /** Тот же план, что бот показывает под своими кнопками; mark — в виде списка для отметок. */
     agenda: (scope: AgendaScope, mark = false) => request<AssistantReply>(`/api/assistant/agenda/${scope}?mark=${mark}`),
     /** «Перенести» в списке задач: задача получает выбранный день и сохраняет время. */

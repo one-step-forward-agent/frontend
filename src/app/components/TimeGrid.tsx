@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent } from "react";
 import type { CalendarEvent } from "../api/types";
 import { dayKey, formatDate, occursOn, sameDay, startOfDay } from "../lib/format";
 import { taskColor } from "./tags";
@@ -96,15 +96,31 @@ function place(events: CalendarEvent[], day: Date): Placed[] {
   return placed;
 }
 
+/** Calendar events navigate normally. In a draft preview, tasks open an in-chat editor. */
+type DraftPreview = { isDraft: (event: CalendarEvent) => boolean; edit: (event: CalendarEvent) => void };
+
+function GridTask({ event, preview, onClick, ...props }: HTMLAttributes<HTMLElement> & {
+  event: CalendarEvent;
+  preview?: DraftPreview;
+}) {
+  if (!preview) return <Link to={`/events/${event.id}`} onClick={onClick} {...props} />;
+  return <button type="button" {...props} onClick={(click) => {
+    onClick?.(click);
+    if (!click.defaultPrevented) preview.edit(event);
+  }} />;
+}
+
 export function TimeGrid({
   days,
   events,
   onOpenDay,
+  draftPreview,
   onPickTime,
   onMove,
 }: {
   days: Date[];
   events: CalendarEvent[];
+  draftPreview?: DraftPreview;
   onOpenDay?: (day: Date) => void;
   /** `minutes` from midnight, on a whole or half hour */
   onPickTime?: (day: Date, minutes: number) => void;
@@ -146,9 +162,11 @@ export function TimeGrid({
     return { ...spot, column, start };
   };
 
+  const canMove = (event: CalendarEvent) => !!onMove && draggable(event);
+
   const startDrag = (pointer: PointerEvent<HTMLElement>, event: CalendarEvent, column: number, mode: Mode = "move") => {
     // A finger scrolls the grid; dragging is for the mouse and the pen
-    if (!onMove || pointer.button !== 0 || pointer.pointerType === "touch" || !draggable(event)) return;
+    if (!onMove || pointer.button !== 0 || pointer.pointerType === "touch" || !canMove(event)) return;
     // An edge is part of the task: the task itself must not start a move as well
     if (mode !== "move") pointer.stopPropagation();
     const start = new Date(event.start_at);
@@ -229,7 +247,15 @@ export function TimeGrid({
   useEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
-    box.scrollTop = Math.max(0, todayIndex >= 0 ? nowTop - box.clientHeight / 3 : firstTop - HOUR_PX / 2);
+    if (draftPreview) {
+      // A chat can show only part of the week. Open at the first proposed step, even when today is also in view.
+      const column = columns.findIndex(({ allDay, placed }) => allDay.some(draftPreview.isDraft) || placed.some(({ event }) => draftPreview.isDraft(event)));
+      const block = columns[column]?.placed.find(({ event }) => draftPreview.isDraft(event));
+      box.scrollTop = Math.max(0, (block?.top ?? firstTop) - HOUR_PX);
+      box.scrollLeft = Math.max(0, column) * (box.scrollWidth - GUTTER_PX) / days.length;
+    } else {
+      box.scrollTop = Math.max(0, todayIndex >= 0 ? nowTop - box.clientHeight / 3 : firstTop - HOUR_PX / 2);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days[0]?.getTime(), days.length]);
 
@@ -240,7 +266,7 @@ export function TimeGrid({
     <>
     <div
       ref={scrollRef}
-      className="relative max-h-[70vh] overflow-auto overscroll-contain rounded-xl"
+      className={cn("relative overflow-auto overscroll-contain rounded-xl", draftPreview ? "max-h-[42dvh]" : "max-h-[70vh]")}
       role="grid"
       aria-label={tr("Задачи по часам", "Tasks by the hour")}
     >
@@ -258,8 +284,9 @@ export function TimeGrid({
                       key={day.getTime()}
                       type="button"
                       role="columnheader"
+                      disabled={!onOpenDay}
                       onClick={() => onOpenDay?.(day)}
-                      title={tr("Открыть день", "Open the day")}
+                      title={onOpenDay ? tr("Открыть день", "Open the day") : undefined}
                       className="flex flex-col items-center gap-0.5 py-2 rounded-lg hover:bg-gray-500/[0.06] dark:hover:bg-white/[0.04] transition-colors"
                     >
                       <span
@@ -313,11 +340,11 @@ export function TimeGrid({
                       aria-label={`${tr("Задачи без времени", "Untimed tasks")}, ${formatDate(day, { day: "numeric", month: "long" })}`}
                     >{allDay.map((event) => {
                       const color = taskColor(event, tagsById);
-                      const placeable = !!onMove && draggable(event);
+                      const placeable = canMove(event);
                       return (
-                        <Link
+                        <GridTask
                           key={event.id}
-                          to={`/events/${event.id}`}
+                          event={event} preview={draftPreview}
                           title={placeable ? `${event.title} — ${tr("перетащите на нужный час", "drag it onto an hour")}` : event.title}
                           data-task=""
                           draggable={false}
@@ -336,12 +363,13 @@ export function TimeGrid({
                             "hover:ring-sky-400/60 transition-shadow",
                             placeable && (spot?.id === event.id ? "cursor-grabbing opacity-40" : "cursor-grab"),
                             color.className,
+                            draftPreview && !draftPreview.isDraft(event) && "goal-existing-block",
                             event.completed_at && "line-through opacity-50"
                           )}
                           style={color.className ? { borderLeft: "3px solid var(--dot)", ...(color.own ? { background: "var(--tag-bg)" } : {}) } : undefined}
                         >
                           {event.title}
-                        </Link>
+                        </GridTask>
                       );
                     })}</div>}
                   </div>
@@ -412,16 +440,16 @@ export function TimeGrid({
                 const start = new Date(event.start_at);
                 const end = new Date(event.end_at);
                 const color = taskColor(event, tagsById);
-                const movable = !!onMove && draggable(event);
+                const movable = canMove(event);
                 // Stretching by an edge: only an edge that is on this day
                 const dayStart = startOfDay(day).getTime();
                 const topEdge = movable && start.getTime() >= dayStart;
                 const bottomEdge = movable && end.getTime() <= dayStart + DAY_MINUTES * 60_000;
                 const edge = "absolute inset-x-0 h-2 z-[2] cursor-ns-resize";
                 return (
-                  <Link
+                  <GridTask
                     key={event.id}
-                    to={`/events/${event.id}`}
+                    event={event} preview={draftPreview}
                     title={`${clock(start)}–${clock(end)} ${event.title}`}
                     data-task=""
                     draggable={false}
@@ -442,6 +470,7 @@ export function TimeGrid({
                       movable && (spot?.id === event.id ? "cursor-grabbing" : "cursor-grab"),
                       color.className,
                       spot?.id === event.id ? "opacity-30" : (event.completed_at || end < now) && "opacity-55",
+                      draftPreview && !draftPreview.isDraft(event) && "goal-existing-block",
                       event.completed_at && "line-through"
                     )}
                     style={{
@@ -476,7 +505,7 @@ export function TimeGrid({
                         {clock(start)}–{clock(end)}
                       </span>
                     )}
-                  </Link>
+                  </GridTask>
                 );
               })}
 

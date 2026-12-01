@@ -1,0 +1,143 @@
+import { useMemo, useState } from "react";
+import { tr } from "@/i18n";
+import { api } from "../api/client";
+import type { CalendarEvent, DraftItem } from "../api/types";
+import { addDays, browserTimezone, dayKey, dayTitle, eventTimeRange, formatDate, lastDay, occursOn, parseDayKey, startOfWeek, toLocalInput } from "../lib/format";
+import { useAsync, useTasksChanged } from "../lib/hooks";
+import { TimeGrid } from "./TimeGrid";
+import { Button, Dialog } from "./ui";
+import { EventForm } from "./events";
+
+// Build preview blocks from the edited wall-clock fields. The server timestamps still refer to the original draft.
+function previewEvent(item: DraftItem, position: number): CalendarEvent {
+  const start = new Date(`${item.date}T${item.time || "00:00"}`);
+  let end = item.time
+    ? item.end_time ? new Date(`${item.end_date || item.date}T${item.end_time}`) : new Date(start.getTime() + 3600000)
+    : addDays(new Date(`${item.end_date || item.date}T00:00`), 1);
+  if (end <= start) end = addDays(end, 1);
+  return {
+    id: -(position + 1), calendar_id: 0, user_id: 0, title: item.title, description: item.description,
+    start_at: start.toISOString(), end_at: end.toISOString(), timezone: browserTimezone(), all_day: !item.time,
+    priority: "medium", location: item.location, reminder_minutes: item.reminder_minutes, status: "draft",
+    source: "assistant", sync_status: "", external_id: null, series_id: null, completed_at: null,
+    deadline_at: item.deadline, is_fixed: item.fixed, tag_ids: item.tag_ids ?? [], color: "blue",
+  };
+}
+
+function slot(start: Date, end: Date): Partial<DraftItem> {
+  const date = dayKey(start);
+  return { date, time: toLocalInput(start).slice(-5), end_time: toLocalInput(end).slice(-5), end_date: dayKey(end) === date ? null : dayKey(end) };
+}
+
+const draftPosition = (event: CalendarEvent) => -event.id - 1;
+const isDraft = (event: CalendarEvent) => event.id < 0;
+
+export function GoalPlan({ items, change, edit }: {
+  items: DraftItem[];
+  change: (items: DraftItem[]) => void;
+  edit: (position: number) => void;
+}) {
+  const drafts = useMemo(() => items.map(previewEvent), [items]);
+  const first = items.map(item => item.date).sort()[0];
+  const last = drafts.map(event => dayKey(lastDay(event))).sort().at(-1) ?? first;
+  const weekly = first !== last;
+  const firstWeek = dayKey(startOfWeek(parseDayKey(first)!));
+  const lastWeek = dayKey(startOfWeek(parseDayKey(last)!));
+  const [pickedWeek, setPickedWeek] = useState(firstWeek);
+  const week = pickedWeek < firstWeek ? firstWeek : pickedWeek > lastWeek ? lastWeek : pickedWeek;
+  const start = weekly ? week : first;
+  const days = useMemo(() => Array.from({ length: weekly ? 7 : 1 }, (_, index) => addDays(parseDayKey(start)!, index)), [start, weekly]);
+  const [showExisting, setShowExisting] = useState(false);
+  const [calendarEdit, setCalendarEdit] = useState<CalendarEvent | null>(null);
+  const [dragged, setDragged] = useState<number | null>(null);
+  const existing = useAsync(async () => showExisting ? api.events.list({
+    start: days[0].toISOString(), end: addDays(days[days.length - 1], 1).toISOString(), limit: 500,
+  }) : [], [days, showExisting]);
+  useTasksChanged(existing.reload);
+  const calendar = showExisting && !existing.loading && !existing.error ? existing.data ?? [] : [];
+  const visible = drafts.filter(event => days.some(day => occursOn(event, day)));
+  const editEvent = (event: CalendarEvent) => {
+    if (isDraft(event)) edit(draftPosition(event));
+    else setCalendarEdit(calendar.find(item => item.id === event.id) ?? null);
+  };
+  const move = (event: CalendarEvent, from: Date, to: Date) => {
+    if (!isDraft(event)) {
+      const current = calendar.find(item => item.id === event.id);
+      if (current) setCalendarEdit({ ...current, start_at: from.toISOString(), end_at: to.toISOString(), all_day: false });
+      return;
+    }
+    const position = draftPosition(event);
+    change(items.map((item, index) => index === position ? { ...item, ...slot(from, to) } : item));
+    setPickedWeek(dayKey(startOfWeek(from)));
+  };
+
+  // In the day list the drop exchanges the two start slots. Each timed task keeps its duration.
+  const exchange = (from: number, to: number) => {
+    if (from === to) return;
+    const next = [...items];
+    for (const [source, target] of [[from, to], [to, from]]) {
+      const item = items[source];
+      const at = new Date(drafts[target].start_at);
+      const duration = item.time ? Date.parse(drafts[source].end_at) - Date.parse(drafts[source].start_at) : 3600000;
+      const timing = items[target].time ? slot(at, new Date(at.getTime() + duration)) : { date: items[target].date, time: null, end_time: null, end_date: null };
+      next[target] = { ...item, ...timing };
+    }
+    change(next);
+  };
+
+  const rows = [...visible, ...(!weekly ? calendar.filter(event => occursOn(event, days[0])) : [])]
+    .sort((a, b) => Number(a.all_day) - Number(b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+
+  return (
+    <section className="goal-plan space-y-3" aria-label={tr("План достижения цели", "Goal plan")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="schedule-heading">
+          {weekly ? `${formatDate(days[0])} – ${formatDate(days[6])}` : dayTitle(days[0])}
+        </h3>
+        {weekly && firstWeek !== lastWeek && <div className="flex gap-1">
+          <Button size="sm" icon="left" aria-label={tr("Предыдущая неделя", "Previous week")} disabled={week === firstWeek} onClick={() => setPickedWeek(dayKey(addDays(days[0], -7)))} />
+          <Button size="sm" icon="right" aria-label={tr("Следующая неделя", "Next week")} disabled={week === lastWeek} onClick={() => setPickedWeek(dayKey(addDays(days[0], 7)))} />
+        </div>}
+      </div>
+      <Button variant="ghost" size="sm" icon="calendar" aria-expanded={showExisting} onClick={() => setShowExisting(!showExisting)}>
+        {showExisting ? tr("Скрыть существующие задачи", "Hide existing tasks") : tr("Показать существующие задачи", "Show existing tasks")}
+      </Button>
+      {showExisting && existing.loading && <p role="status">{tr("Загружаем календарь…", "Loading calendar…")}</p>}
+      {showExisting && existing.error && <div role="status">{existing.error} <Button size="sm" onClick={existing.reload}>{tr("Повторить", "Retry")}</Button></div>}
+      {showExisting && !existing.loading && !existing.error && !calendar.length && <p className="text-xs">{tr("На эти даты других задач нет.", "No other tasks on these dates.")}</p>}
+      {weekly && <TimeGrid days={days}
+        events={[...drafts, ...calendar.map(event => ({ ...event, color: null, tag_ids: [], assignment: null }))]}
+        onMove={move} draftPreview={{ isDraft, edit: editEvent }} />}
+      {rows.length > 0 && <div className="goal-rows">
+        <div className="goal-columns goal-column-head" aria-hidden="true">
+          <span>{tr("Шаг и время", "Step and time")}</span><span>{tr("Пояснение", "Explanation")}</span><span>{tr("Что даст этот шаг", "What you gain")}</span>
+        </div>
+        <ul className="event-list is-cards">{rows.map(event => {
+          const position = draftPosition(event);
+          const item = isDraft(event) ? items[position] : null;
+          const time = event.all_day ? tr("Без времени", "Untimed") : eventTimeRange(event);
+          if (!item) return <li key={event.id} className="event-item goal-existing-row">
+            <button type="button" className="goal-step-button" onClick={() => editEvent(event)}><span className="event-time">{time}</span><span>{event.title}</span></button>
+            <small>{tr("В календаре", "In calendar")}</small>
+          </li>;
+          return <li key={item.goal_step_id ?? item.index} className="event-item goal-columns goal-step"
+            draggable={!weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
+            onDragEnd={() => setDragged(null)} onDragOver={e => { if (dragged !== null) e.preventDefault(); }}
+            onDrop={e => { if (dragged === null) return; e.preventDefault(); exchange(dragged, position); setDragged(null); }}>
+            <button type="button" className="goal-step-button" onClick={() => edit(position)}
+              aria-label={`${tr("Редактировать шаг", "Edit step")}: ${item.title}`}>
+              <span className="event-time">{weekly && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
+              <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>
+            </button>
+            <span className="goal-note"><small>{tr("Пояснение", "Explanation")}</small>{item.explanation || "—"}</span>
+            <span className="goal-note"><small>{tr("Что даст этот шаг", "What you gain")}</small>{item.benefit || "—"}</span>
+          </li>;
+        })}</ul>
+      </div>}
+      <Dialog open={!!calendarEdit} title={tr("Редактировать задачу календаря", "Edit calendar task")} onClose={() => setCalendarEdit(null)}>
+        {calendarEdit && <div className="max-h-[70dvh] overflow-y-auto"><EventForm event={calendarEdit}
+          onSaved={() => setCalendarEdit(null)} onCancel={() => setCalendarEdit(null)} /></div>}
+      </Dialog>
+    </section>
+  );
+}

@@ -231,6 +231,9 @@ export interface EventLink {
 /** A task the assistant proposes; it is saved only after the user confirms the draft.
  * With event_id it is a change of an existing task, and `before` is how that task looks now. */
 export interface DraftItem {
+  goal_step_id?: number;
+  explanation?: string;
+  benefit?: string;
   index: number;
   title: string;
   date: string;
@@ -287,11 +290,13 @@ export interface ChatQuestion {
 }
 
 /** What the assistant answers; any kind may carry a team question and ready answers to send with one tap. */
-export type AssistantReply = AssistantReplyBody & { message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
+export type AssistantReply = AssistantReplyBody & { onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
 
 type AssistantReplyBody =
   | {
       kind: "proposal";
+      goal_plan?: boolean;
+      goal_reference?: { text: string; url: string };
       draft_id: number;
       events: DraftItem[];
       answer: string | null;
