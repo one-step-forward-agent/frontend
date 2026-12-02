@@ -314,7 +314,7 @@ export function EventPage({ id }: { id: number }) {
             {item.description}
           </p>
         )}
-        {item.source === "assistant" && item.description && <GoalStepSupport title={item.title} explanation={item.description} />}
+        {item.step_support && <div className="mt-5"><GoalStepSupport support={item.step_support} /></div>}
       </GlassCard>
 
       <div className="mt-6 space-y-6">

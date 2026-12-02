@@ -128,6 +128,7 @@ export interface Calendar {
 }
 
 export interface CalendarEvent {
+  step_support?: StepSupport | null;
   visibility?: TaskVisibility;
   shared_friend_ids?: number[];
   id: number;
@@ -228,12 +229,21 @@ export interface EventLink {
   provider: string;
 }
 
+type StepSupportLink = { label: string; url: string };
+
+export type StepSupport = {
+  text?: string | null;
+  links: StepSupportLink[];
+  restaurant_options?: (StepSupportLink & { tier: string })[];
+};
+
 /** A task the assistant proposes; it is saved only after the user confirms the draft.
  * With event_id it is a change of an existing task, and `before` is how that task looks now. */
 export interface DraftItem {
   goal_step_id?: number;
   explanation?: string;
   benefit?: string;
+  step_support?: StepSupport | null;
   index: number;
   title: string;
   date: string;
@@ -262,6 +272,7 @@ export interface CalendarTarget {
 
 /** A task as the assistant shows it in answers. */
 export interface AssistantEvent {
+  step_support?: StepSupport | null;
   id: number;
   title: string;
   start: string;
@@ -294,7 +305,14 @@ export type AssistantForm =
   | { kind: "calendar"; provider: "google" | "yandex" | "apple" }
   | { kind: "deadline"; title: string; date: string; time?: string | null; description?: string | null };
 
-export type AssistantReply = AssistantReplyBody & { trusted_quick_replies?: boolean; assignment_choices?: { kind: "friend" | "team" | "new_team"; label: string; team_id?: number; team_tag?: string; team_name?: string }[]; assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
+export type AssistantPlanningInput = {
+  kind: "month" | "date";
+  min: string;
+  max?: string;
+  value?: string;
+};
+
+export type AssistantReply = AssistantReplyBody & { step_support?: StepSupport | null; planning_input?: AssistantPlanningInput; trusted_quick_replies?: boolean; assignment_choices?: { kind: "friend" | "team" | "new_team"; label: string; team_id?: number; team_tag?: string; team_name?: string }[]; assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
 
 type AssistantReplyBody =
   | {

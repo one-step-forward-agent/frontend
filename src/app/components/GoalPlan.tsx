@@ -88,6 +88,10 @@ export function GoalPlan({ items, change, edit }: {
 
   const rows = [...visible, ...(!weekly ? calendar.filter(event => occursOn(event, days[0])) : [])]
     .sort((a, b) => Number(a.all_day) - Number(b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+  const visibleItems = visible.map(event => items[draftPosition(event)]);
+  const hasExplanation = visibleItems.some(item => item.explanation || item.step_support);
+  const hasBenefit = visibleItems.some(item => item.benefit);
+  const columns = 1 + Number(hasExplanation) + Number(hasBenefit);
 
   return (
     <section className="goal-plan space-y-3" aria-label={tr("План достижения цели", "Goal plan")}>
@@ -110,8 +114,10 @@ export function GoalPlan({ items, change, edit }: {
         events={[...drafts, ...calendar.map(event => ({ ...event, color: null, tag_ids: [], assignment: null }))]}
         onMove={move} draftPreview={{ isDraft, edit: editEvent }} />}
       {rows.length > 0 && <div className="goal-rows">
-        <div className="goal-columns goal-column-head" aria-hidden="true">
-          <span>{tr("Шаг и время", "Step and time")}</span><span>{tr("Пояснение", "Explanation")}</span><span>{tr("Что даст этот шаг", "What you gain")}</span>
+        <div className="goal-columns goal-column-head" data-columns={columns} aria-hidden="true">
+          <span>{tr("Шаг и время", "Step and time")}</span>
+          {hasExplanation && <span>{tr("Пояснение", "Explanation")}</span>}
+          {hasBenefit && <span>{tr("Что даст этот шаг", "What you gain")}</span>}
         </div>
         <ul className="event-list is-cards">{rows.map(event => {
           const position = draftPosition(event);
@@ -121,7 +127,7 @@ export function GoalPlan({ items, change, edit }: {
             <button type="button" className="goal-step-button" onClick={() => editEvent(event)}><span className="event-time">{time}</span><span>{event.title}</span></button>
             <small>{tr("В календаре", "In calendar")}</small>
           </li>;
-          return <li key={item.goal_step_id ?? item.index} className="event-item goal-columns goal-step"
+          return <li key={item.goal_step_id ?? item.index} className="event-item goal-columns goal-step" data-columns={columns}
             draggable={!weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
             onDragEnd={() => setDragged(null)} onDragOver={e => { if (dragged !== null) e.preventDefault(); }}
             onDrop={e => { if (dragged === null) return; e.preventDefault(); exchange(dragged, position); setDragged(null); }}>
@@ -130,11 +136,12 @@ export function GoalPlan({ items, change, edit }: {
               <span className="event-time">{weekly && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
               <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>
             </button>
-            <div className="goal-note">
-              <small>{tr("Пояснение", "Explanation")}</small>{item.explanation || "—"}
-              <GoalStepSupport title={item.title} explanation={item.explanation} />
-            </div>
-            <span className="goal-note"><small>{tr("Что даст этот шаг", "What you gain")}</small>{item.benefit || "—"}</span>
+            {hasExplanation && <div className="goal-note space-y-1.5">
+              {(item.explanation || item.step_support) && <small>{tr("Пояснение", "Explanation")}</small>}
+              {item.explanation && item.explanation !== item.step_support?.text && <p>{item.explanation}</p>}
+              <GoalStepSupport support={item.step_support} />
+            </div>}
+            {hasBenefit && <span className="goal-note">{item.benefit && <><small>{tr("Что даст этот шаг", "What you gain")}</small>{item.benefit}</>}</span>}
           </li>;
         })}</ul>
       </div>}

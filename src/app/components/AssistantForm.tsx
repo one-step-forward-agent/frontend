@@ -17,10 +17,9 @@ function readSavedTask(key: string | null) {
   return null;
 }
 
-function DeadlineForm({ form, messageId, send, close }: {
+function DeadlineForm({ form, messageId, close }: {
   form: Deadline;
   messageId?: number;
-  send?: (input: string) => void;
   close: () => void;
 }) {
   const key = messageId ? `deyla-assistant-task-${messageId}` : null;
@@ -32,9 +31,6 @@ function DeadlineForm({ form, messageId, send, close }: {
       <div className="flex flex-wrap items-center gap-2">
         <Link className="text-sky-700 underline dark:text-sky-300" to={`/events/${saved}`}>{tr("Открыть задачу", "Open task")}</Link>
         <Link className="text-sky-700 underline dark:text-sky-300" to="/events/new">{tr("Новая задача", "New task")}</Link>
-        <Button size="sm" onClick={() => send?.(`/step ${saved}`)} disabled={!send}>
-          {tr("Разобрать, как успеть к дедлайну", "Plan how to meet the deadline")}
-        </Button>
       </div>
     </div>
   );
@@ -68,7 +64,7 @@ export function AssistantForm({ form, messageId, active, send }: {
     <div className="rounded-xl border border-sky-500/25 p-3">
       {form.kind === "calendar"
         ? <CalendarConnectionForm provider={form.provider} onPlan={send ? () => send("/week") : undefined} />
-        : <DeadlineForm form={form} messageId={messageId} send={send} close={() => setOpened(false)} />}
+        : <DeadlineForm form={form} messageId={messageId} close={() => setOpened(false)} />}
     </div>
   );
 }

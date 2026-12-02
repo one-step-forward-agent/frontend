@@ -29,6 +29,7 @@ import { RichText } from "../components/RichText";
 import { GoalPlan } from "../components/GoalPlan";
 import { GoalStepSupport } from "../components/GoalStepSupport";
 import { AssistantForm } from "../components/AssistantForm";
+import { PlanningInput } from "../components/PlanningInput";
 import { TagList } from "../components/tags";
 import { Icon } from "../components/icons";
 import { Badge, Button, Dialog, Switch, useErrorToast, useToast } from "../components/ui";
@@ -648,7 +649,7 @@ function ChatMessage({
   }
 
   return (
-    <div className="flex justify-start" data-guided-form={active && reply.assistant_form ? "" : undefined}>
+    <div className="flex justify-start" data-guided-form={active && (reply.assistant_form || reply.planning_input) ? "" : undefined}>
       <div
         className={cn(
           "relative overflow-hidden rounded-2xl rounded-bl-sm p-4 text-sm max-w-[92%] w-full",
@@ -683,7 +684,7 @@ function ChatMessage({
                 {reply.kind === "updated" ? reply.text ?? tr("Изменила", "Updated") : tr("Добавила в календарь", "Added to the calendar")}
               </p>
               {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
-              {reply.goal_plan ? <SavedGoalPlan events={reply.events} send={send} /> : <AssistantEvents events={reply.events} />}
+              {reply.goal_plan ? <SavedGoalPlan events={reply.events} /> : <AssistantEvents events={reply.events} />}
               {reply.kind === "updated" && reply.moved && (
                 <MoveBackButton moved={reply.moved} onDone={(next) => onReply(message.id, next)} />
               )}
@@ -742,13 +743,15 @@ function ChatMessage({
           {(reply.kind === "answer" ||
             reply.kind === "not_found" ||
             reply.kind === "edit_error" ||
-            reply.kind === "cancelled") && <RichText text={reply.text} />}
+            reply.kind === "cancelled") && reply.text && reply.text !== reply.step_support?.text && <RichText text={reply.text} />}
+          <GoalStepSupport support={reply.step_support} />
           {reply.assistant_form && <AssistantForm
             form={reply.assistant_form}
             messageId={message.serverId}
             active={active}
             send={send}
           />}
+          {active && reply.planning_input && <PlanningInput field={reply.planning_input} send={send} />}
           {reply.kind === "nothing" && (
             <p>
               {tr(
@@ -758,7 +761,7 @@ function ChatMessage({
             </p>
           )}
           {/* The assistant asks or offers something: its ready answers, under the latest reply only */}
-          {onSend && reply.replies && reply.replies.length > 0 && (
+          {onSend && !reply.planning_input && reply.replies && reply.replies.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {reply.replies.map((text, index) => {
                 const team = reply.assignment_choices?.[index];
@@ -771,14 +774,14 @@ function ChatMessage({
           )}
           {reply.proactivity && message.serverId && <ProactiveOffer messageId={message.serverId} reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />}
           {reply.question && <QuestionCard question={reply.question} messageId={message.serverId} />}
-          {rating}
+          {!reply.planning_input && rating}
         </div>
       </div>
     </div>
   );
 }
 
-function SavedGoalPlan({ events, send }: { events: AssistantEvent[]; send?: (input: string) => void }) {
+function SavedGoalPlan({ events }: { events: AssistantEvent[] }) {
   const firstDay = events.length ? dayKey(new Date(events[0].start)) : null;
   return (
     <section className="space-y-2">
@@ -786,14 +789,10 @@ function SavedGoalPlan({ events, send }: { events: AssistantEvent[]; send?: (inp
       <Link to={firstDay ? `/calendar?day=${firstDay}` : "/calendar"} className="text-sky-700 underline dark:text-sky-300">
         {tr("Открыть план в календаре", "Open plan in Calendar")}
       </Link>
-      <p className="font-medium">{tr("Какой шаг разобрать подробнее?", "Which step should we go into next?")}</p>
       <ul className="space-y-2">
-        {events.map(event => <li key={event.id} className="rounded-lg border border-sky-500/20 p-2.5">
+        {events.map(event => <li key={event.id} className="space-y-1.5 rounded-lg border border-sky-500/20 p-2.5">
           <Link to={`/events/${event.id}`} className="font-medium text-sky-700 underline dark:text-sky-300">{event.title}</Link>
-          <GoalStepSupport title={event.title} />
-          <Button size="sm" variant="ghost" disabled={!send} onClick={() => send?.(`/step ${event.id}`)}>
-            {tr("Разобрать в чате", "Explore in chat")}
-          </Button>
+          <GoalStepSupport support={event.step_support} />
         </li>)}
       </ul>
     </section>
@@ -1912,9 +1911,13 @@ function Proposal({
 
   const dirty = JSON.stringify(items) !== JSON.stringify(reply.events);
   const patch = (index: number, values: Partial<DraftItem>) =>
-    setItems((current) =>
-      current.map((item, position) => (position === index ? { ...item, ...values } : item))
-    );
+    setItems(current => current.map((item, position) => {
+      if (position !== index) return item;
+      if (goalPlan && values.title !== undefined && values.title.trim() !== item.title.trim()) {
+        return { ...item, ...values, explanation: undefined, benefit: undefined, step_support: undefined };
+      }
+      return { ...item, ...values };
+    }));
 
   const run = async (kind: "confirm" | "cancel", action: () => Promise<AssistantReply>) => {
     setBusy(kind);
