@@ -1,5 +1,5 @@
 // src/pages/CalendarPage.tsx
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { CalendarEvent } from "../api/types";
 import { EventList } from "../components/events";
@@ -76,13 +76,52 @@ const statusChip = (event: CalendarEvent, now: Date) =>
 
 /* ─── Утилиты ───────────────────────────────────────────── */
 
-function weekTitle(start: Date): string {
+export function weekTitle(start: Date): string {
   const end = addDays(start, 6);
   const left =
     start.getMonth() === end.getMonth()
       ? String(start.getDate())
       : formatDate(start, { day: "numeric", month: "long" });
   return `${left} – ${formatDate(end, { day: "numeric", month: "long" })}`;
+}
+
+export function CalendarTimeGrid({ children, ...grid }: ComponentProps<typeof TimeGrid> & { children?: ReactNode }) {
+  return (
+    <div className={cn("relative overflow-hidden rounded-2xl p-2 sm:p-3", GLASS_BODY)}>
+      <TimeGrid {...grid} />
+      {children}
+    </div>
+  );
+}
+
+export function CalendarInsights({ items, month = false }: { items: ComponentProps<typeof RecommendationList>["items"]; month?: boolean }) {
+  return (
+    <GlassCard>
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "relative shrink-0 w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden",
+            "bg-white/[0.04] dark:bg-white/[0.02] backdrop-blur-xl",
+            "ring-1 ring-white/30 dark:ring-white/10",
+            "text-sky-600 dark:text-sky-300"
+          )}
+        >
+          <Icon name="assistant" size={16} className="relative" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <RecommendationList
+            items={items}
+            label={
+              month
+                ? tr("Deyla анализирует месяц…", "Deyla is analysing the month…")
+                : tr("Deyla анализирует неделю…", "Deyla is analysing the week…")
+            }
+          />
+        </div>
+      </div>
+    </GlassCard>
+  );
 }
 
 function storedView(): View {
@@ -295,49 +334,24 @@ export function CalendarPage() {
       {events.error && <ErrorNote message={events.error} onRetry={events.reload} />}
 
       <div className="mb-6">
-        <GlassCard>
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className={cn(
-                "relative shrink-0 w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden",
-                "bg-white/[0.04] dark:bg-white/[0.02] backdrop-blur-xl",
-                "ring-1 ring-white/30 dark:ring-white/10",
-                "text-sky-600 dark:text-sky-300"
-              )}
-            >
-              <Icon name="assistant" size={16} className="relative" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <RecommendationList
-                items={recommendations.data}
-                label={
-                  view === "month"
-                    ? tr("Deyla анализирует месяц…", "Deyla is analysing the month…")
-                    : tr("Deyla анализирует неделю…", "Deyla is analysing the week…")
-                }
-              />
-            </div>
-          </div>
-        </GlassCard>
+        <CalendarInsights items={recommendations.data} month={view === "month"} />
       </div>
 
       {view !== "month" ? (
         /* День и неделя — по часам, как в Google Календаре: неделя — семь колонок рядом */
-        <div className={cn("relative overflow-hidden rounded-2xl p-2 sm:p-3", GLASS_BODY)}>
-          <TimeGrid
-            days={days}
-            events={events.data ?? []}
-            onOpenDay={(day) => go(day, "day")}
-            onPickTime={(day, minutes) =>
-              navigate(`/events/new?day=${dayKey(day)}&time=${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`)
-            }
-            onMove={moveEvent}
-          />
+        <CalendarTimeGrid
+          days={days}
+          events={events.data ?? []}
+          onOpenDay={(day) => go(day, "day")}
+          onPickTime={(day, minutes) =>
+            navigate(`/events/new?day=${dayKey(day)}&time=${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`)
+          }
+          onMove={moveEvent}
+        >
           {events.loading && !events.data && (
             <p className="px-3 pt-2 text-sm text-gray-400 dark:text-gray-500">{tr("Загружаем…", "Loading…")}</p>
           )}
-        </div>
+        </CalendarTimeGrid>
       ) : (
         <div className="grid 2xl:grid-cols-[minmax(0,1fr)_300px] gap-6">
           {/* ─── Сетка месяца ─────────────────────── */}

@@ -16,6 +16,7 @@ import { tr } from "@/i18n";
 import { api } from "@/app/api/client";
 import type { BlogPost } from "@/types/blog";
 import { BlogCard } from "./BlogCard";
+import "@/app/app.css";
 
 /* ═══════════════════════════════════════════════════════════
    Main Page Component
@@ -948,44 +949,55 @@ const SlideFriends: React.FC<{ mobile: boolean; onStart: () => void }> = ({ mobi
    ═══════════════════════════════════════════════════════════ */
 
 const SCREENSHOTS = [
-  { id: "today", lightImage: "/images/functional/whitetheme/today.png", darkImage: "/images/functional/darktheme/today.png", title: tr("Все задачи и аналитика в одном месте.", "All your tasks and insights in one place."), bullets: [tr("задачи, встречи, привычки", "tasks, meetings, habits"), tr("прогресс и статистика", "progress and stats")] },
-  { id: "assistant", lightImage: "/images/functional/whitetheme/assistant.png", darkImage: "/images/functional/darktheme/assistant.png", title: tr("Deyla понимает ваши предпочтения и ход мыслей.", "Deyla understands your preferences and the way you think."), bullets: [tr("подстраивается под ваш ритм", "adapts to your rhythm"), tr("предлагает следующий шаг", "suggests the next step")] },
-  { id: "commandprojects", lightImage: "/images/functional/whitetheme/commandprojects.png", darkImage: "/images/functional/darktheme/commandprojects.png", title: tr("Создавайте команды.", "Create teams."), bullets: [tr("общие проекты и цели", "shared projects and goals"), tr("прозрачный прогресс", "transparent progress")] },
-  { id: "comandassistant", lightImage: "/images/functional/whitetheme/comandassistant.png", darkImage: "/images/functional/darktheme/comandassistant.png", title: tr("Оставьте операционку на Deyla.", "Let Deyla handle the operations."), bullets: [tr("рутину берёт на себя", "takes the routine"), tr("вы — только суть", "you — only the essence")] },
-  { id: "doingforme", lightImage: "/images/functional/whitetheme/doingforme.png", darkImage: "/images/functional/darktheme/doingforme.png", title: tr("Делегируйте задачи Deyla.", "Delegate tasks to Deyla."), bullets: [tr("пишет письма и заполняет таблицы", "writes emails and fills spreadsheets"), tr("ищет и сохраняет данные", "searches and saves data")] },
-  { id: "friends", lightImage: "/images/functional/whitetheme/friends.png", darkImage: "/images/functional/darktheme/friends.png", title: tr("Стройте совместные планы с друзьями.", "Make plans together with friends."), bullets: [tr("общий календарь", "shared calendar"), tr("видно, кто свободен", "see who is free")] },
-  { id: "gamification", lightImage: "/images/functional/whitetheme/gamification.png", darkImage: "/images/functional/darktheme/gamification.png", title: tr("Геймифицируйте свой прогресс", "True gamification"), bullets: [tr("серии и достижения", "streaks and achievements"), tr("мотивация каждый день", "daily motivation")] },
+  { id: "today", title: tr("Все задачи и аналитика в одном месте.", "All your tasks and insights in one place."), bullets: [tr("недельный календарь", "weekly calendar"), tr("задачи, встречи и привычки", "tasks, meetings and habits")] },
+  { id: "assistant", title: tr("Deyla понимает ваши предпочтения и ход мыслей.", "Deyla understands your preferences and the way you think."), bullets: [tr("подстраивается под ваш ритм", "adapts to your rhythm"), tr("предлагает следующий шаг", "suggests the next step")] },
+  { id: "ski-trip", title: tr("Спланируйте поездку с Deyla.", "Plan a trip with Deyla."), bullets: [tr("маршрут и расписание по дням", "route and day-by-day itinerary"), tr("добавление плана в календарь", "save it to your calendar")] },
+  { id: "commandprojects", title: tr("Создавайте команды.", "Create teams."), bullets: [tr("прогресс по проектам и чек-листы", "project progress and checklists"), tr("умный ассистент команды", "smart team assistant")] },
+  { id: "comandassistant", title: tr("Оставьте операционку на Deyla.", "Let Deyla handle the operations."), bullets: [tr("рутину берёт на себя", "takes the routine"), tr("вы — только суть", "you — only the essence")] },
+  { id: "doingforme", title: tr("Делегируйте задачи Deyla.", "Delegate tasks to Deyla."), bullets: [tr("пишет письма и заполняет таблицы", "writes emails and fills spreadsheets"), tr("ищет и сохраняет данные", "searches and saves data")] },
+  { id: "friends", title: tr("Стройте совместные планы с друзьями.", "Make plans together with friends."), bullets: [tr("общий календарь и билеты", "shared calendar and tickets"), tr("совместное хранилище файлов", "shared file storage")] },
+  { id: "gamification", title: tr("Геймифицируйте свой прогресс", "True gamification"), bullets: [tr("серии и достижения", "streaks and achievements"), tr("мотивация каждый день", "daily motivation")] },
 ];
 
-const useIsDarkTheme = () => {
-  const [isDark, setIsDark] = React.useState<boolean>(() => typeof window === "undefined" ? false : document.documentElement.classList.contains("dark"));
-  React.useLayoutEffect(() => {
-    const update = () => setIsDark(document.documentElement.classList.contains("dark"));
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return isDark;
+const pagePreviews: Record<string, React.ComponentType> = {
+  today: React.lazy(() => import("./SchedulePreviews").then(({ WeekLandingPreview }) => ({ default: WeekLandingPreview }))),
+  "ski-trip": React.lazy(() => import("./SchedulePreviews").then(({ SkiLandingPreview }) => ({ default: SkiLandingPreview }))),
+  friends: React.lazy(() => import("./CollaborationPreviews").then(({ FriendsLandingPreview }) => ({ default: FriendsLandingPreview }))),
+  commandprojects: React.lazy(() => import("./CollaborationPreviews").then(({ TeamLandingPreview }) => ({ default: TeamLandingPreview }))),
 };
 
 const FunctionalPagePreview: React.FC<{ item: typeof SCREENSHOTS[number] }> = ({ item }) => {
+  if (item.id === "gamification") {
+    return <img
+      src="/images/functional/whitetheme/gamification.png"
+      alt={tr("Экран игровой прогрессии Deyla с опытом, уровнями и историей активности", "Deyla progress screen showing XP, levels and activity")}
+      width={857}
+      height={748}
+      loading="lazy"
+      className="mx-auto max-h-[450px] max-w-full rounded-2xl object-contain shadow-2xl"
+    />;
+  }
+
+  const Preview = pagePreviews[item.id];
+  if (Preview) {
+    return <div className="fd-app landing-app-preview rounded-2xl border border-slate-200 p-3 shadow-2xl dark:border-slate-700 sm:p-4">
+      <React.Suspense fallback={<div className="min-h-40" aria-busy="true" />}>
+        <Preview />
+      </React.Suspense>
+    </div>;
+  }
+
   const rows: Record<string, string[]> = {
-    today: ["Задачи · 1/4", "12:00 · Созвон с командой", "15:00–18:00 · Поставка рабочих ТЗОБ", "Без времени", "Схематехника: Лабораторная работа №4", "Прогресс · 1 из 4 выполнено сегодня"],
     assistant: ["Ассистент", "Поставить задачу: «Составить весь маркетинговый ролик»", "Составить весь маркетинговый ролик", "28.10.2026 · 17:00–18:00", "Google Calendar · Яндекс Календарь · Apple Calendar", "Советы · Анализ идеи"],
-    commandprojects: ["DeylaProduction", "Команды · Проекты · Участники", "Разработка · 5 задач", "Аналитика · 2 задачи", "SEO · 5 задач", "Marketing · 4 задачи"],
     comandassistant: ["Ассистент команды @DeylaProduction", "Задача поставлена. Готова выполнить её, в том числе через Gmail: найду контакты и отправлю письма.", "Поставь задачу другу сделать маркетинговый «вечный план» на товары только сегодня", "Оформить · Изменить · Отмена"],
     doingforme: ["Ассистент", "Egor Andreyev вам прислал задачу: «Поднять Production» · хотите, я сделаю это сама?", "Сделай за меня"],
-    friends: ["Друзья", "Как мне помочь?", "Задайте вопрос", "Пригласите друзей", "Ваши друзья", "Александр Андреевич · На этой неделе"],
-    gamification: ["Активность · Вся активность · Учёба", "Уровень 1 · 90 опыта", "Для уровня 2 — 10 уроков", "Учёба · Новое · Практика · Мастер", "Работа · Новое · Практика · Мастер"],
   };
   const content = rows[item.id] ?? [];
   return (
     <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900" aria-label={item.title}>
-      {item.id !== "gamification" && <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800"><span className="h-2.5 w-2.5 rounded-full bg-blue-500"/><span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Deyla</span><span className="ml-auto text-xs text-slate-400">⌕　⋯</span></div>}
+      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800"><span className="h-2.5 w-2.5 rounded-full bg-blue-500"/><span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Deyla</span><span className="ml-auto text-xs text-slate-400">⌕　⋯</span></div>
       <div className="space-y-3 p-4 md:p-6">
         {content.map((line, index) => <div key={line} className={cn("rounded-xl px-3 py-2 text-xs md:text-sm", index === 0 ? "bg-slate-50 font-semibold text-slate-800 dark:bg-slate-800 dark:text-white" : index === content.length - 1 ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "border border-slate-100 text-slate-600 dark:border-slate-800 dark:text-slate-300")}>{line}</div>)}
-        {item.id === "gamification" && <div className="flex h-28 items-end gap-1 rounded-xl bg-gradient-to-br from-violet-50 to-blue-50 p-3 dark:from-violet-950 dark:to-blue-950">{Array.from({ length: 18 }, (_, i) => <span key={i} className={cn("flex-1 rounded-sm", i % 3 === 0 ? "h-4 bg-violet-300" : i % 2 ? "h-8 bg-emerald-300" : "h-6 bg-blue-300")} />)}</div>}
       </div>
     </div>
   );
@@ -993,12 +1005,12 @@ const FunctionalPagePreview: React.FC<{ item: typeof SCREENSHOTS[number] }> = ({
 
 const SlideScreenshot: React.FC<{ mobile: boolean; item: typeof SCREENSHOTS[0]; onStart: () => void }> = ({ mobile, item, onStart }) => {
   return (
-    <div className={SLIDE_PAD(mobile)}>
+    <div className={SLIDE_PAD(mobile)} data-use-case={item.id}>
       <div className={cn("max-w-6xl mx-auto", SLIDE_INNER(mobile))}>
-        <div className={mobile ? "flex flex-col gap-6" : "grid grid-cols-2 gap-16 items-center"}>
+        <div className={mobile ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,0.83fr)_minmax(0,1.17fr)] gap-12 items-center"}>
           <SlideCaption title={item.title} bullets={item.bullets} onStart={onStart} />
           <div className="relative flex justify-center">
-            <div className="relative inline-block isolate w-full max-w-xl">
+            <div className="relative min-w-0 w-full max-w-[620px]">
               <FunctionalPagePreview item={item} />
             </div>
           </div>

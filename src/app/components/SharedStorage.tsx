@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type StorageItem, type StorageScope, type StorageTheme } from "../api/client";
+import { SharedFileInfo } from "./FriendPlanViews";
 import { FileDownload } from "./FileDownload";
 import { Button, ConfirmButton, Dialog, ErrorNote, Loading, useErrorToast } from "./ui";
 import { useAsync } from "../lib/hooks";
-import { errorText, formatSize } from "../lib/format";
-import { Camera, File, Folder, FolderTree, FolderPlus, FilePlus, ChevronRight, Briefcase, Map, FileText } from "lucide-react";
+import { errorText } from "../lib/format";
+import { Camera, Folder, FolderTree, FolderPlus, FilePlus, ChevronRight, Briefcase, Map, FileText } from "lucide-react";
 import { tr } from "@/i18n";
 
 const NEW_TILE = "flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-sky-400 px-3 py-4 text-sky-700 hover:bg-sky-50 disabled:opacity-50 dark:text-sky-300 dark:hover:bg-sky-900/30";
@@ -162,11 +163,9 @@ export function SharedStorage({ scope, ownerId }: { scope: StorageScope; ownerId
       <ul aria-label={tr("Файлы и медиа", "Files and media")} className="grid gap-3 sm:grid-cols-2">
         {result.data.files.map(file => <li key={file.id} className="min-w-0 space-y-2 rounded-xl border border-gray-200 p-3 dark:border-white/15">
           {file.image && <img src={imageUrl(file.id)} alt={file.name} loading="lazy" className="aspect-video w-full rounded-lg bg-gray-100 object-contain dark:bg-white/5" />}
-          <div className="flex items-center gap-2">
-            {!file.image && <File size={16} aria-hidden />}
+          <SharedFileInfo image={file.image} size={file.size}>
             <FileDownload path={`${path}/files/${file.id}`} filename={file.name} className="min-w-0 break-all text-left underline" />
-            {file.size !== null && <span className="shrink-0 text-xs text-gray-500">{formatSize(file.size)}</span>}
-          </div>
+          </SharedFileInfo>
           {file.image && <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy} aria-pressed={file.personal_favorite} onClick={() => change(() => api.sharedStorage.favorite(path, file.id, "personal", !file.personal_favorite))}>
               {file.personal_favorite ? "★" : "☆"} {tr("Моё", "Mine")}

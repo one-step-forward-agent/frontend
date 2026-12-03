@@ -34,11 +34,12 @@ function slot(start: Date, end: Date): Partial<DraftItem> {
 const draftPosition = (event: CalendarEvent) => -event.id - 1;
 const isDraft = (event: CalendarEvent) => event.id < 0;
 
-export function GoalPlan({ items, originalItems, change, edit }: {
+export function GoalPlan({ items, originalItems = items, change, edit, preview }: {
   items: DraftItem[];
-  originalItems: DraftItem[];
-  change: (items: DraftItem[]) => void;
-  edit: (position: number) => void;
+  originalItems?: DraftItem[];
+  change?: (items: DraftItem[]) => void;
+  edit?: (position: number) => void;
+  preview?: { days: Date[]; hours: readonly [number, number]; rowCount: number };
 }) {
   const originalByIndex = useMemo(() => new Map(originalItems.map(item => [item.index, item])), [originalItems]);
   const drafts = useMemo(() => items.map(previewEvent), [items]);
@@ -50,7 +51,7 @@ export function GoalPlan({ items, originalItems, change, edit }: {
   const [pickedWeek, setPickedWeek] = useState(firstWeek);
   const week = pickedWeek < firstWeek ? firstWeek : pickedWeek > lastWeek ? lastWeek : pickedWeek;
   const start = weekly ? week : first;
-  const days = useMemo(() => Array.from({ length: weekly ? 7 : 1 }, (_, index) => addDays(parseDayKey(start)!, index)), [start, weekly]);
+  const days = useMemo(() => preview?.days ?? Array.from({ length: weekly ? 7 : 1 }, (_, index) => addDays(parseDayKey(start)!, index)), [preview, start, weekly]);
   const [showExisting, setShowExisting] = useState(false);
   const [calendarEdit, setCalendarEdit] = useState<CalendarEvent | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -61,7 +62,7 @@ export function GoalPlan({ items, originalItems, change, edit }: {
   const calendar = showExisting && !existing.loading && !existing.error ? existing.data ?? [] : [];
   const visible = drafts.filter(event => days.some(day => occursOn(event, day)));
   const editEvent = (event: CalendarEvent) => {
-    if (isDraft(event)) edit(draftPosition(event));
+    if (isDraft(event)) edit?.(draftPosition(event));
     else setCalendarEdit(calendar.find(item => item.id === event.id) ?? null);
   };
   const move = (event: CalendarEvent, from: Date, to: Date) => {
@@ -71,7 +72,7 @@ export function GoalPlan({ items, originalItems, change, edit }: {
       return;
     }
     const position = draftPosition(event);
-    change(items.map((item, index) => index === position ? { ...item, ...slot(from, to) } : item));
+    change?.(items.map((item, index) => index === position ? { ...item, ...slot(from, to) } : item));
     setPickedWeek(dayKey(startOfWeek(from)));
   };
 
@@ -86,13 +87,14 @@ export function GoalPlan({ items, originalItems, change, edit }: {
       const timing = items[target].time ? slot(at, new Date(at.getTime() + duration)) : { date: items[target].date, time: null, end_time: null, end_date: null };
       next[target] = { ...item, ...timing };
     }
-    change(next);
+    change?.(next);
   };
 
   const itinerary = items.some(item => item.itinerary_detail);
   const rows = [...visible, ...(!weekly ? calendar.filter(event => occursOn(event, days[0])) : [])]
     .sort((a, b) => (itinerary ? dayKey(new Date(a.start_at)).localeCompare(dayKey(new Date(b.start_at))) : 0) || Number(a.all_day) - Number(b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
-  const visibleItems = visible.map(event => items[draftPosition(event)]);
+  const displayedRows = preview ? rows.slice(0, preview.rowCount) : rows;
+  const visibleItems = displayedRows.filter(isDraft).map(event => items[draftPosition(event)]);
   const explanation = (item: DraftItem) => item.explanation !== item.step_support?.text && item.explanation !== item.itinerary_detail?.guidance ? item.explanation : null;
   const hasExplanation = visibleItems.some(item => explanation(item) || (!item.itinerary_detail && item.step_support));
   const hasBenefit = visibleItems.some(item => item.benefit);
@@ -102,29 +104,30 @@ export function GoalPlan({ items, originalItems, change, edit }: {
     <section className="goal-plan space-y-3" aria-label={tr("План достижения цели", "Goal plan")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="schedule-heading">
-          {weekly ? `${formatDate(days[0])} – ${formatDate(days[6])}` : dayTitle(days[0])}
+          {weekly ? `${formatDate(days[0])} – ${formatDate(days[days.length - 1])}` : dayTitle(days[0])}
         </h3>
-        {weekly && firstWeek !== lastWeek && <div className="flex gap-1">
+        {!preview && weekly && firstWeek !== lastWeek && <div className="flex gap-1">
           <Button size="sm" icon="left" aria-label={tr("Предыдущая неделя", "Previous week")} disabled={week === firstWeek} onClick={() => setPickedWeek(dayKey(addDays(days[0], -7)))} />
           <Button size="sm" icon="right" aria-label={tr("Следующая неделя", "Next week")} disabled={week === lastWeek} onClick={() => setPickedWeek(dayKey(addDays(days[0], 7)))} />
         </div>}
       </div>
-      <Button variant="ghost" size="sm" icon="calendar" aria-expanded={showExisting} onClick={() => setShowExisting(!showExisting)}>
+      {!preview && <Button variant="ghost" size="sm" icon="calendar" aria-expanded={showExisting} onClick={() => setShowExisting(!showExisting)}>
         {showExisting ? tr("Скрыть существующие задачи", "Hide existing tasks") : tr("Показать существующие задачи", "Show existing tasks")}
-      </Button>
+      </Button>}
       {showExisting && existing.loading && <p role="status">{tr("Загружаем календарь…", "Loading calendar…")}</p>}
       {showExisting && existing.error && <div role="status">{existing.error} <Button size="sm" onClick={existing.reload}>{tr("Повторить", "Retry")}</Button></div>}
       {showExisting && !existing.loading && !existing.error && !calendar.length && <p className="text-xs">{tr("На эти даты других задач нет.", "No other tasks on these dates.")}</p>}
       {weekly && <TimeGrid days={days}
         events={[...drafts, ...calendar.map(event => ({ ...event, color: null, tag_ids: [], assignment: null }))]}
-        onMove={move} draftPreview={{ isDraft, edit: editEvent }} />}
+        previewHours={preview?.hours} onMove={preview ? undefined : move}
+        draftPreview={preview ? undefined : { isDraft, edit: editEvent }} />}
       {rows.length > 0 && <div className="goal-rows">
-        <div className="goal-columns goal-column-head" data-columns={columns} aria-hidden="true">
+        {(!preview || columns > 1) && <div className="goal-columns goal-column-head" data-columns={columns} aria-hidden="true">
           <span>{tr("Шаг и время", "Step and time")}</span>
           {hasExplanation && <span>{tr("Пояснение", "Explanation")}</span>}
           {hasBenefit && <span>{tr("Что даст этот шаг", "What you gain")}</span>}
-        </div>
-        <ul className="event-list is-cards">{rows.map((event, rowIndex) => {
+        </div>}
+        <ul className="event-list is-cards">{displayedRows.map((event, rowIndex) => {
           const position = draftPosition(event);
           const item = isDraft(event) ? items[position] : null;
           const time = event.all_day ? tr("Без времени", "Untimed") : eventTimeRange(event);
@@ -138,10 +141,10 @@ export function GoalPlan({ items, originalItems, change, edit }: {
           return <Fragment key={item.goal_step_id ?? item.index}>
             {startsDay && <li><h4 className="schedule-heading pt-2">{dayTitle(parseDayKey(item.date)!)}</h4></li>}
             <li className="event-item goal-columns goal-step" data-columns={columns}
-            draggable={!weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
+            draggable={!preview && !weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
             onDragEnd={() => setDragged(null)} onDragOver={e => { if (dragged !== null) e.preventDefault(); }}
             onDrop={e => { if (dragged === null) return; e.preventDefault(); exchange(dragged, position); setDragged(null); }}>
-            <button type="button" className="goal-step-button" onClick={() => edit(position)}
+            <button type="button" className="goal-step-button" disabled={!!preview} onClick={() => edit?.(position)}
               aria-label={`${tr("Редактировать шаг", "Edit step")}: ${item.title}`}>
               <span className="event-time">{weekly && !itinerary && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
               <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>

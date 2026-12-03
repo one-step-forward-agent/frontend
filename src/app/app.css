@@ -778,3 +778,6 @@
   .fd-app .goal-note:empty { display: none; }
   .fd-app .goal-note small { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--muted); }
 }
+
+.fd-app.landing-app-preview { min-height: 0; overflow: hidden; }
+.fd-app.landing-app-preview::before { content: none; }

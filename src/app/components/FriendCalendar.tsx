@@ -5,8 +5,8 @@ import { Badge, Button, ConfirmButton, ErrorNote, Field, Loading, useErrorToast,
 import { notifyTasksChanged, useAction, useAsync, useTasksChanged } from "../lib/hooks";
 import { useAuthStore } from "@/store/authStore";
 import { tr } from "@/i18n";
-import { cn } from "@/utils/cn";
 import { AssignedTaskSchedule } from "./AssignedTaskSchedule";
+import { FriendCalendarDays, SharedEventRow } from "./FriendPlanViews";
 import { Link } from "../router";
 
 const INPUT = "w-full rounded-lg border border-gray-300 bg-white/70 px-3 py-2 text-sm text-gray-900 dark:border-white/15 dark:bg-white/5 dark:text-white";
@@ -95,15 +95,9 @@ export function FriendSchedule({ friend }: { friend: Friend }) {
       <Button size="sm" aria-label={tr("Следующий месяц", "Next month")} onClick={() => { setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1, 12)); setSelected(null); }}>›</Button>
       <Button size="sm" onClick={() => { setMonth(new Date(`${today.slice(0, 7)}-01T12:00:00`)); setSelected(today); }}>{tr("Сегодня", "Today")}</Button>
     </div>
-    <div className="grid grid-cols-7 gap-1">
-      {tr("Пн Вт Ср Чт Пт Сб Вс", "Mon Tue Wed Thu Fri Sat Sun").split(" ").map(label => <span key={label} className="text-center text-xs text-gray-500">{label}</span>)}
-      {days.map(value => {
-        const key = iso(value), count = rows.filter(task => onDay(task, key)).length + sharedRows.filter(event => sharedOnDay(event, key)).length;
-        return <button key={key} type="button" aria-pressed={selected === key} aria-label={`${dateLabel(key)}: ${count} ${tr("задач", "tasks")}`} onClick={() => setSelected(selected === key ? null : key)} className={cn("min-h-12 rounded-lg border text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500", selected === key ? "border-sky-500 bg-sky-500/15" : "border-gray-200 dark:border-white/10", value.getMonth() !== month.getMonth() && "opacity-40", key === today && "font-bold text-sky-600 dark:text-sky-300")}>
-          {value.getDate()}<span className="block h-4 text-[10px] text-sky-600 dark:text-sky-300">{count || ""}</span>
-        </button>;
-      })}
-    </div>
+    <FriendCalendarDays days={days} month={month} selected={selected} today={today}
+      countFor={key => rows.filter(task => onDay(task, key)).length + sharedRows.filter(event => sharedOnDay(event, key)).length}
+      onSelect={key => setSelected(selected === key ? null : key)} />
     <p className="text-xs text-gray-500">{tr("Часовой пояс", "Time zone")}: {timezone}</p>
     <div className="grid gap-2 sm:grid-cols-2">
       <Field label={tr("Направление", "Direction")}><select aria-label={tr("Направление", "Direction")} className={INPUT} value={direction} onChange={event => setDirection(event.target.value)}><option value="all">{tr("Все направления", "All directions")}</option><option value="sender">{tr("От меня другу", "From me to friend")}</option><option value="performer">{tr("От друга мне", "From friend to me")}</option></select></Field>
@@ -125,10 +119,9 @@ export function FriendSchedule({ friend }: { friend: Friend }) {
       {task.calendar_event_id && <AssignedTaskSchedule eventId={task.calendar_event_id} title={task.title} />}
       <p className="text-xs text-gray-500 dark:text-gray-400">{task.role === "sender" ? tr("Вы →", "You →") : tr("Вам от", "To you from")} {friend.name} · {task.when}{task.reminder ? tr(" · напоминание", " · reminder") : ""}{task.shared ? tr(" · совместная", " · shared") : ""}</p>
       <div className="flex flex-wrap gap-2">{task.can_edit && <Button size="sm" disabled={!!pending || !!draft || form} onClick={() => open(task)}>{tr("Изменить", "Edit")}</Button>}{task.actions.map(action => action === "cancel" ? <ConfirmButton key={action} size="sm" icon="trash" label={tr("Отменить задачу", "Cancel task")} busy={pending === String(task.task_id)} onConfirm={async () => { if (await run(String(task.task_id), () => api.friends.act(task.task_id, action))) changed(); }} /> : <Button key={action} size="sm" busy={pending === String(task.task_id)} onClick={async () => { if (await run(String(task.task_id), () => api.friends.act(task.task_id, action))) changed(); }}>{({ accept: tr("Принять", "Accept"), reject: tr("Отклонить", "Decline"), start: tr("Начал", "Started"), check_on: tr("Включить контроль", "Enable check"), check_off: tr("Без контроля", "Disable check") })[action]}</Button>)}</div>
-    </li>)}{sharedVisible.map(event => <li key={`shared-${event.id}`} className="rounded-lg border border-sky-300/40 bg-sky-500/5 p-3 space-y-2">
-      <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words font-medium">{event.title}</span><Badge>{event.completed ? tr("Выполнено", "Completed") : tr("Общий доступ", "Shared")}</Badge></div>
-      <p className="text-xs text-gray-500 dark:text-gray-400">{event.owned ? tr("Вы поделились с", "You shared with") : tr("С вами поделился друг", "Shared with you by")} {friend.name} · {dateLabel(event.first_day)}{!event.all_day && ` · ${new Date(event.start_at).toLocaleTimeString(tr("ru-RU", "en-US"), { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}`}</p>
+    </li>)}{sharedVisible.map(event => <SharedEventRow key={`shared-${event.id}`} title={event.title} completed={event.completed}
+      when={`${event.owned ? tr("Вы поделились с", "You shared with") : tr("С вами поделился друг", "Shared with you by")} ${friend.name} · ${dateLabel(event.first_day)}${event.all_day ? "" : ` · ${new Date(event.start_at).toLocaleTimeString(tr("ru-RU", "en-US"), { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}`}`}>
       {event.owned && <Link className="text-sm text-sky-700 dark:text-sky-300 underline" to={`/events/${event.id}`}>{tr("Открыть задачу", "Open task")}</Link>}
-    </li>)}</ul> : <p className="py-4 text-center text-sm text-gray-500">{tr("Задач за этот период нет", "No tasks in this period")}</p>)}
+    </SharedEventRow>)}</ul> : <p className="py-4 text-center text-sm text-gray-500">{tr("Задач за этот период нет", "No tasks in this period")}</p>)}
   </div>;
 }

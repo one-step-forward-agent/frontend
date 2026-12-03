@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import type { AssistantReply, TagColor, TeamDetail, TeamProject, TeamTask, TeamTaskStatus } from "../api/types";
+import { TeamAssistantBubble, TeamProjectCard, TeamTaskTitle, TeamUserBubble } from "../components/TeamProjectViews";
 import { Icon } from "../components/icons";
 import { RichText } from "../components/RichText";
 import { Badge, Button, ConfirmButton, ErrorNote, Field, HelpHint, Loading, PageHeader, Switch, useErrorToast, useToast } from "../components/ui";
@@ -370,7 +371,7 @@ function TasksTab({ team }: { team: TeamDetail }) {
           {shown.map((task) => (
             <li key={task.id} className="py-2.5 flex flex-wrap items-center gap-2">
               <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-                <p className={cn("font-medium text-gray-900 dark:text-white", task.status === "done" && "line-through opacity-60")}>{task.title}</p>
+                <TeamTaskTitle title={task.title} status={task.status} />
                 {task.description && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-600 dark:text-gray-300">{task.description}</p>}
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   {task.assignee ?? tr("без исполнителя", "no performer")}
@@ -435,9 +436,9 @@ function ProjectsTab({ team }: { team: TeamDetail }) {
       {projects.error && <ErrorNote message={projects.error} onRetry={projects.reload} />}
       {!projects.data && projects.loading && <Loading />}
       {projects.data?.map((project) => (
-        <GlassCard
+        <TeamProjectCard
           key={project.id}
-          title={<span className={`inline-flex items-center gap-2 tag-${project.color ?? "indigo"}`}><i className="tag-dot" aria-hidden="true" />{project.name}</span>}
+          project={project}
           actions={
             <span className="flex gap-1.5">
               <Button size="sm" variant="ghost" onClick={() => (setEditing(project), setName(project.name), setDescription(project.description ?? ""), setColor(project.color ?? "indigo"))}>
@@ -448,18 +449,7 @@ function ProjectsTab({ team }: { team: TeamDetail }) {
               </Button>
             </span>
           }
-        >
-          {project.description && <p className="text-sm text-gray-600 dark:text-gray-300 mb-2 whitespace-pre-wrap">{project.description}</p>}
-          <div className="flex items-center gap-3">
-            <div className="h-2 flex-1 rounded-full bg-gray-500/15 overflow-hidden" role="progressbar" aria-valuenow={project.progress} aria-valuemin={0} aria-valuemax={100}>
-              <div className={`h-full rounded-full tag-${project.color ?? "indigo"}`} style={{ width: `${project.progress}%`, background: "var(--dot)" }} />
-            </div>
-            <span className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
-              {project.done}/{project.tasks} · {project.progress}%
-            </span>
-            {project.status === "archived" && <Badge>{tr("архив", "archived")}</Badge>}
-          </div>
-        </GlassCard>
+        />
       ))}
       <GlassCard title={editing ? tr(`Проект «${editing.name}»`, `Project “${editing.name}”`) : tr("Новый проект", "New project")}>
         <form onSubmit={save} className="space-y-3">
@@ -715,15 +705,13 @@ function TeamChatTab({ team }: { team: TeamDetail }) {
         )}
         {items.map((item) =>
           item.role === "user" ? (
-            <div key={item.id} className="flex justify-end">
-              <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-sky-500/15 px-3.5 py-2 text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{item.text}</p>
-            </div>
+            <TeamUserBubble key={item.id} text={item.text} />
           ) : item.role === "error" ? (
             <p key={item.id} className="text-sm text-rose-600" role="alert">
               {item.text}
             </p>
           ) : (
-            <div key={item.id} className="max-w-[92%] rounded-2xl rounded-bl-sm bg-gray-500/[0.06] dark:bg-white/[0.04] px-3.5 py-2.5 text-sm text-gray-900 dark:text-white space-y-2">
+            <TeamAssistantBubble key={item.id}>
               {item.reply && item.reply.kind === "team_task" ? (
                 <TaskCard reply={item.reply} onReply={(next) => replace(item.id, next)} />
               ) : item.reply && item.reply.kind === "send_draft" ? (
@@ -742,7 +730,7 @@ function TeamChatTab({ team }: { team: TeamDetail }) {
                   ))}
                 </div>
               )}
-            </div>
+            </TeamAssistantBubble>
           )
         )}
         {busy && <p className="text-sm text-gray-500">{tr("Думаю…", "Thinking…")}</p>}

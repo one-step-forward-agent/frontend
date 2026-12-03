@@ -99,10 +99,12 @@ function place(events: CalendarEvent[], day: Date): Placed[] {
 /** Calendar events navigate normally. In a draft preview, tasks open an in-chat editor. */
 type DraftPreview = { isDraft: (event: CalendarEvent) => boolean; edit: (event: CalendarEvent) => void };
 
-function GridTask({ event, preview, onClick, ...props }: HTMLAttributes<HTMLElement> & {
+function GridTask({ event, preview, readOnly, onClick, ...props }: HTMLAttributes<HTMLElement> & {
   event: CalendarEvent;
   preview?: DraftPreview;
+  readOnly?: boolean;
 }) {
+  if (readOnly) return <span {...props} />;
   if (!preview) return <Link to={`/events/${event.id}`} onClick={onClick} {...props} />;
   return <button type="button" {...props} onClick={(click) => {
     onClick?.(click);
@@ -115,12 +117,15 @@ export function TimeGrid({
   events,
   onOpenDay,
   draftPreview,
+  previewHours,
   onPickTime,
   onMove,
 }: {
   days: Date[];
   events: CalendarEvent[];
   draftPreview?: DraftPreview;
+  /** A static excerpt of the grid, with smaller, non-interactive columns. */
+  previewHours?: readonly [first: number, last: number];
   onOpenDay?: (day: Date) => void;
   /** `minutes` from midnight, on a whole or half hour */
   onPickTime?: (day: Date, minutes: number) => void;
@@ -220,7 +225,7 @@ export function TimeGrid({
     mouse.target === mouse.currentTarget
       ? clamp(Math.floor((mouse.clientY - mouse.currentTarget.getBoundingClientRect().top) / SLOT_PX), 0, DAY_MINUTES / SLOT_MINUTES - 1) * SLOT_MINUTES
       : null;
-  const { byId: tagsById } = useTags();
+  const { byId: tagsById } = useTags(!previewHours);
   const scrollRef = useRef<HTMLDivElement>(null);
   const multi = days.length > 1;
 
@@ -239,14 +244,20 @@ export function TimeGrid({
   );
   const hasAllDay = columns.some((column) => column.allDay.length > 0 || column.assigned.length > 0);
   const sharedColumn = columns.find(({ day }) => dayKey(day) === sharedDay);
-  const todayIndex = days.findIndex((day) => sameDay(day, now));
+  const todayIndex = previewHours ? -1 : days.findIndex((day) => sameDay(day, now));
   const nowTop = (minutesOf(now) / 60) * HOUR_PX;
+  const firstHour = previewHours?.[0] ?? 0;
+  const lastHour = previewHours?.[1] ?? 24;
+  const hours = previewHours ? HOURS.slice(firstHour, lastHour) : HOURS;
+  const offset = firstHour * HOUR_PX;
+  const gridHeight = hours.length * HOUR_PX;
+  const gutter = previewHours ? 32 : GUTTER_PX;
 
   // Opened at the current time if today is on screen, otherwise at the first task (or the start of a working day)
   const firstTop = Math.min(8 * HOUR_PX, ...columns.flatMap((column) => column.placed.map((item) => item.top)));
   useEffect(() => {
     const box = scrollRef.current;
-    if (!box) return;
+    if (!box || previewHours) return;
     if (draftPreview) {
       // A chat can show only part of the week. Open at the first proposed step, even when today is also in view.
       const column = columns.findIndex(({ allDay, placed }) => allDay.some(draftPreview.isDraft) || placed.some(({ event }) => draftPreview.isDraft(event)));
@@ -259,19 +270,20 @@ export function TimeGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days[0]?.getTime(), days.length]);
 
-  const template = { gridTemplateColumns: `${GUTTER_PX}px repeat(${days.length}, minmax(0, 1fr))` };
+  const template = { gridTemplateColumns: `${gutter}px repeat(${days.length}, minmax(0, 1fr))` };
   const STICKY_BG = "bg-white dark:bg-gray-900";
 
   return (
     <>
     <div
       ref={scrollRef}
-      className={cn("relative overflow-auto overscroll-contain rounded-xl", draftPreview ? "max-h-[42dvh]" : "max-h-[70vh]")}
+      className={cn("relative rounded-xl", previewHours ? "overflow-hidden" : "overflow-auto overscroll-contain",
+        !previewHours && (draftPreview ? "max-h-[42dvh]" : "max-h-[70vh]"))}
       role="grid"
       aria-label={tr("Задачи по часам", "Tasks by the hour")}
     >
       {/* A week keeps readable columns on a phone: it scrolls sideways instead of squeezing */}
-      <div className={cn(multi && "min-w-[640px]")}>
+      <div className={cn(multi && !previewHours && "min-w-[640px]")}>
         {(multi || hasAllDay) && (
           <div className={cn("sticky top-0 z-20 border-b border-gray-500/10 dark:border-white/[0.06]", STICKY_BG)}>
             {multi && (
@@ -287,7 +299,7 @@ export function TimeGrid({
                       disabled={!onOpenDay}
                       onClick={() => onOpenDay?.(day)}
                       title={onOpenDay ? tr("Открыть день", "Open the day") : undefined}
-                      className="flex flex-col items-center gap-0.5 py-2 rounded-lg hover:bg-gray-500/[0.06] dark:hover:bg-white/[0.04] transition-colors"
+                      className={cn("flex flex-col items-center gap-0.5 rounded-lg", previewHours ? "py-1" : "py-2 hover:bg-gray-500/[0.06] dark:hover:bg-white/[0.04] transition-colors")}
                     >
                       <span
                         className={cn(
@@ -344,7 +356,7 @@ export function TimeGrid({
                       return (
                         <GridTask
                           key={event.id}
-                          event={event} preview={draftPreview}
+                          event={event} preview={draftPreview} readOnly={!!previewHours}
                           title={placeable ? `${event.title} — ${tr("перетащите на нужный час", "drag it onto an hour")}` : event.title}
                           data-task=""
                           draggable={false}
@@ -379,17 +391,17 @@ export function TimeGrid({
           </div>
         )}
 
-        <div ref={hoursRef} className={cn("relative grid", spot && "select-none")} style={{ ...template, height: 24 * HOUR_PX }}>
+        <div ref={hoursRef} className={cn("relative grid", spot && "select-none")} style={{ ...template, height: gridHeight }}>
           {/* The hours: a label in the gutter and a line across all days */}
-          {HOURS.map((hour) => (
+          {hours.map((hour) => (
             <div
               key={hour}
               className="absolute inset-x-0 flex items-start pointer-events-none"
-              style={{ top: hour * HOUR_PX }}
+              style={{ top: hour * HOUR_PX - offset }}
             >
               <span
-                className="shrink-0 pr-1.5 -translate-y-1.5 text-right text-[11px] tabular-nums text-gray-400 dark:text-gray-500"
-                style={{ width: GUTTER_PX }}
+                className={cn("shrink-0 pr-1.5 text-right text-[11px] tabular-nums text-gray-400 dark:text-gray-500", !previewHours && "-translate-y-1.5")}
+                style={{ width: gutter }}
               >
                 {hour > 0 && `${String(hour).padStart(2, "0")}:00`}
               </span>
@@ -397,12 +409,12 @@ export function TimeGrid({
             </div>
           ))}
           {/* Half hours: a fainter dashed line, no label */}
-          {HOURS.map((hour) => (
+          {hours.map((hour) => (
             <span
               key={`half-${hour}`}
               aria-hidden="true"
               className="absolute right-0 border-t border-dashed border-gray-500/[0.07] dark:border-white/[0.04] pointer-events-none"
-              style={{ top: hour * HOUR_PX + SLOT_PX, left: GUTTER_PX }}
+              style={{ top: hour * HOUR_PX + SLOT_PX - offset, left: gutter }}
             />
           ))}
 
@@ -439,6 +451,7 @@ export function TimeGrid({
                 </span>
               )}
               {placed.map(({ event, top, height, lane, lanes }) => {
+                if (previewHours && (top + height <= offset || top >= offset + gridHeight)) return null;
                 const start = new Date(event.start_at);
                 const end = new Date(event.end_at);
                 const color = taskColor(event, tagsById);
@@ -451,7 +464,7 @@ export function TimeGrid({
                 return (
                   <GridTask
                     key={event.id}
-                    event={event} preview={draftPreview}
+                    event={event} preview={draftPreview} readOnly={!!previewHours}
                     title={`${clock(start)}–${clock(end)} ${event.title}`}
                     data-task=""
                     draggable={false}
@@ -466,18 +479,18 @@ export function TimeGrid({
                     onPointerCancel={cancelDrag}
                     className={cn(
                       "absolute z-[1] overflow-hidden rounded-lg px-1.5 py-0.5 leading-tight",
-                      multi ? "text-[11px]" : "text-xs",
+                      previewHours ? "px-[3px] text-[10px] sm:px-1.5 sm:text-[11px]" : multi ? "text-[11px]" : "text-xs",
                       "bg-indigo-500/15 dark:bg-indigo-400/15 ring-1 ring-indigo-400/30 text-gray-900 dark:text-white",
                       "backdrop-blur-sm hover:ring-indigo-400/60 hover:z-[2] transition-shadow",
                       movable && (spot?.id === event.id ? "cursor-grabbing" : "cursor-grab"),
                       color.className,
-                      spot?.id === event.id ? "opacity-30" : (event.completed_at || end < now) && "opacity-55",
+                      spot?.id === event.id ? "opacity-30" : (event.completed_at || (!previewHours && end < now)) && "opacity-55",
                       draftPreview && !draftPreview.isDraft(event) && "goal-existing-block",
                       event.completed_at && "line-through"
                     )}
                     style={{
-                      top,
-                      height,
+                      top: previewHours ? Math.max(0, top - offset) : top,
+                      height: previewHours ? Math.min(top + height, offset + gridHeight) - Math.max(offset, top) : height,
                       left: `calc(${(lane / lanes) * 100}% + 2px)`,
                       width: `calc(${100 / lanes}% - 4px)`,
                       ...(color.className ? { borderLeft: "3px solid var(--dot)" } : {}),
@@ -501,10 +514,10 @@ export function TimeGrid({
                         onPointerDown={(pointer) => startDrag(pointer, event, index, "bottom")}
                       />
                     )}
-                    <span className="block font-medium break-words">{event.title}</span>
+                    <span className={cn("block font-medium", previewHours ? "line-clamp-2 [overflow-wrap:anywhere]" : "break-words")}>{event.title}</span>
                     {height >= 34 && (
-                      <span className="block tabular-nums text-gray-500 dark:text-gray-400">
-                        {clock(start)}–{clock(end)}
+                      <span className={cn("block tabular-nums text-gray-500 dark:text-gray-400", previewHours && "whitespace-nowrap")}>
+                        {clock(start)}<span className={previewHours ? "hidden sm:inline" : undefined}>–{clock(end)}</span>
                       </span>
                     )}
                   </GridTask>

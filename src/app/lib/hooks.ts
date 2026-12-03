@@ -149,7 +149,7 @@ export function notifyTagsChanged(tags?: Tag[]) {
 }
 
 /** Теги пользователя: загружаются один раз и обновляются везде, когда их меняют в аккаунте или в форме задачи. */
-export function useTags(): { tags: Tag[]; byId: Map<number, Tag>; reload: () => Promise<void> } {
+export function useTags(enabled = true): { tags: Tag[]; byId: Map<number, Tag>; reload: () => Promise<void> } {
   const [tags, setTags] = useState<Tag[]>(tagsCache ?? []);
   const reload = useCallback(async () => {
     try {
@@ -160,11 +160,12 @@ export function useTags(): { tags: Tag[]; byId: Map<number, Tag>; reload: () => 
     }
   }, []);
   useEffect(() => {
+    if (!enabled) return;
     if (tagsCache) setTags(tagsCache);
     else reload();
     const onChange = () => (tagsCache ? setTags(tagsCache) : reload());
     window.addEventListener(TAGS_CHANGED, onChange);
     return () => window.removeEventListener(TAGS_CHANGED, onChange);
-  }, [reload]);
+  }, [enabled, reload]);
   return { tags, byId: new Map(tags.map((tag) => [tag.id, tag])), reload };
 }

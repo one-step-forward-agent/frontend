@@ -8,6 +8,7 @@ import { useAction, useAsync } from "../lib/hooks";
 import { Link, navigate, useLocation, useTitle } from "../router";
 import { GlassCard } from "@/components/dashboard/glass";
 import { tr } from "@/i18n";
+import { FriendAvatar } from "../components/FriendPlanViews";
 import { FriendSchedule } from "../components/FriendCalendar";
 import { SharedStorage } from "../components/SharedStorage";
 import { useUser } from "../auth";
@@ -85,9 +86,7 @@ export function FriendsPage() {
           {accepted.map(friend => <li key={friend.id} className="w-16 sm:w-20">
             <button type="button" className="group flex w-full flex-col items-center gap-2 rounded-xl text-sm" aria-haspopup="dialog"
               onClick={() => setSelectedId(friend.id)}>
-              <span aria-hidden className={`${AVATAR} bg-gradient-to-br from-sky-100 to-indigo-100 text-indigo-800 ring-1 ring-sky-200 group-hover:ring-sky-500 dark:from-sky-900 dark:to-indigo-950 dark:text-sky-100 dark:ring-sky-800`}>
-                {Array.from(friend.name.trim())[0]?.toLocaleUpperCase() ?? "?"}
-              </span>
+              <FriendAvatar name={friend.name} />
               <span className="w-full break-words leading-tight">{friend.name}</span>
             </button>
           </li>)}

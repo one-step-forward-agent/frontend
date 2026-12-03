@@ -29,6 +29,8 @@ import type {
 import { DeleteScopeButtons } from "../components/events";
 import { RecommendationList } from "../components/recommendations";
 import { RichText } from "../components/RichText";
+import { ChatUserBubble } from "../components/ChatBubbles";
+import { CalendarExportTargets } from "../components/CalendarExportTargets";
 import { GoalPlan } from "../components/GoalPlan";
 import { ItineraryDetails } from "../components/ItineraryDetails";
 import { GoalStepSupport } from "../components/GoalStepSupport";
@@ -55,7 +57,7 @@ import { notifyTagsChanged, notifyTasksChanged, useTags } from "../lib/hooks";
 import { Link, navigate, useLocation, useTitle } from "../router";
 import { cn } from "@/utils/cn";
 import { TimeField } from "@/components/ui/time-field";
-import { GLASS_BODY_FLAT, GLASS_ERROR, GLASS_PRIMARY, GLASS_CHIP } from "@/components/dashboard/glass";
+import { GLASS_BODY_FLAT, GLASS_ERROR, GLASS_CHIP } from "@/components/dashboard/glass";
 import { LOCALE, isEn, pluralWord, tr } from "@/i18n";
 
 const GLASS_BODY = GLASS_BODY_FLAT;
@@ -602,23 +604,16 @@ function ChatMessage({
 }) {
   if (message.role === "user") {
     return (
-      <div className="flex justify-end">
-        <div
-          className={cn(
-            "relative overflow-hidden rounded-2xl rounded-br-sm px-4 py-2.5 text-sm max-w-[85%]",
-            GLASS_PRIMARY
-          )}
-        >
-          {message.file && <FileChip file={message.file} />}
-          {message.files?.map((file, index) => <FileChip key={index} file={file} />)}
-          {message.voice && (
-            <div className={cn(message.file && "mt-1.5")}>
-              <VoiceBubble src={message.voice.src} duration={message.voice.duration} />
-            </div>
-          )}
-          {message.text && <p className={cn("relative whitespace-pre-wrap", message.file && "mt-1.5")}>{showUserMessage(message.text)}</p>}
-        </div>
-      </div>
+      <ChatUserBubble>
+        {message.file && <FileChip file={message.file} />}
+        {message.files?.map((file, index) => <FileChip key={index} file={file} />)}
+        {message.voice && (
+          <div className={cn(message.file && "mt-1.5")}>
+            <VoiceBubble src={message.voice.src} duration={message.voice.duration} />
+          </div>
+        )}
+        {message.text && <p className={cn("relative whitespace-pre-wrap", message.file && "mt-1.5")}>{showUserMessage(message.text)}</p>}
+      </ChatUserBubble>
     );
   }
 
@@ -2208,35 +2203,7 @@ function Proposal({
       {!goalPlan && editing && items.map(renderEditor)}
 
       {!isChange && targets.length > 0 && (
-        <fieldset className="space-y-1.5">
-          <legend className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-1.5">
-            <Icon name="calendar" size={13} />
-            {tr("Добавить также в", "Also add to")}
-          </legend>
-          <div className="flex flex-wrap gap-1.5">
-            {targets.map((option) => {
-              const checked = calendars.includes(option.slug);
-              return (
-                <label
-                  key={option.slug}
-                  className={cn(
-                    "inline-flex items-center gap-2 h-8 px-3 rounded-lg cursor-pointer select-none",
-                    "text-sm ring-1 transition-colors",
-                    checked
-                      ? "bg-sky-500/15 ring-sky-400/50 text-gray-900 dark:text-white"
-                      : "bg-white/[0.05] dark:bg-white/[0.02] ring-white/20 dark:ring-white/10 text-gray-600 dark:text-gray-300"
-                  )}
-                >
-                  <input type="checkbox" checked={checked} onChange={() => toggleCalendar(option.slug)} />
-                  {option.title}
-                </label>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400">
-            {calendars.length ? tr("И, как всегда, в Deyla.", "And, as always, to Deyla.") : tr("Только в Deyla.", "Deyla only.")}
-          </p>
-        </fieldset>
+        <CalendarExportTargets targets={targets} calendars={calendars} onToggle={toggleCalendar} />
       )}
 
       <div className="flex flex-wrap gap-1.5">
