@@ -26,8 +26,18 @@ function upcomingMonths(min: string, max?: string) {
 export function PlanningInput({ field, send }: { field: AssistantPlanningInput; send?: (value: string) => void }) {
   const hint = useId();
   const options = useId();
-  const [value, setValue] = useState(field.value ?? "");
+  const [value, setValue] = useState(field.purpose ? "" : field.value ?? "");
+  const travelLabels = {
+    travel_month: tr("Месяц поездки", "Travel month"),
+    travel_start: tr("Дата начала поездки", "Trip start date"),
+    travel_end: tr("Дата окончания поездки", "Trip end date"),
+  };
   const isMonth = field.kind === "month";
+  const travelDay = (field.purpose === "travel_start" || field.purpose === "travel_end")
+    && DAY.test(field.min) && field.max && DAY.test(field.max) && field.min.slice(0, 7) === field.max.slice(0, 7);
+  const month = field.min.slice(0, 7);
+  const availableDays = travelDay ? Array.from({ length: Number(field.max!.slice(-2)) - Number(field.min.slice(-2)) + 1 }, (_, index) => Number(field.min.slice(-2)) + index) : [];
+  const label = field.purpose ? travelLabels[field.purpose] : isMonth ? tr("Месяц", "Month") : tr("Дата", "Date");
   const valid = (isMonth ? MONTH : DAY).test(value) && value >= field.min && (!field.max || value <= field.max);
 
   function submit(event: FormEvent) {
@@ -37,8 +47,15 @@ export function PlanningInput({ field, send }: { field: AssistantPlanningInput; 
 
   return (
     <form className="flex flex-wrap items-end gap-2 rounded-xl border border-sky-500/25 p-3" onSubmit={submit}>
-      <Field label={isMonth ? tr("Месяц", "Month") : tr("Дата", "Date")} className="min-w-0 flex-1">
-        <input
+      <Field label={label} className="min-w-0 flex-1">
+        {travelDay ? <>
+          <select className={INPUT} value={value} onChange={event => setValue(event.target.value)}
+            aria-label={label} aria-describedby={hint} required disabled={!send}>
+            <option value="" disabled>{tr("Выберите число", "Choose day")}</option>
+            {availableDays.map(day => <option key={day} value={`${month}-${String(day).padStart(2, "0")}`}>{day}</option>)}
+          </select>
+          <span id={hint} className="mt-1 block text-xs text-gray-500 dark:text-gray-400">{monthLabel.format(new Date(`${month}-01T00:00:00Z`))}</span>
+        </> : <input
           className={INPUT}
           type={field.kind}
           value={value}
@@ -51,9 +68,10 @@ export function PlanningInput({ field, send }: { field: AssistantPlanningInput; 
           disabled={!send}
           list={isMonth ? options : undefined}
           placeholder={isMonth ? "YYYY-MM" : "YYYY-MM-DD"}
+          aria-label={label}
           aria-describedby={valid || !value ? undefined : hint}
           aria-invalid={Boolean(value) && !valid}
-        />
+        />}
         {isMonth && <datalist id={options}>
           {upcomingMonths(field.min, field.max).map(month => <option key={month.value} value={month.value} label={month.label} />)}
         </datalist>}

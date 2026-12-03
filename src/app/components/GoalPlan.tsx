@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { tr } from "@/i18n";
 import { api } from "../api/client";
 import type { CalendarEvent, DraftItem } from "../api/types";
@@ -7,6 +7,7 @@ import { useAsync, useTasksChanged } from "../lib/hooks";
 import { TimeGrid } from "./TimeGrid";
 import { Button, Dialog } from "./ui";
 import { EventForm } from "./events";
+import { ItineraryDetails } from "./ItineraryDetails";
 import { GoalStepSupport } from "./GoalStepSupport";
 
 // Build preview blocks from the edited wall-clock fields. The server timestamps still refer to the original draft.
@@ -33,11 +34,13 @@ function slot(start: Date, end: Date): Partial<DraftItem> {
 const draftPosition = (event: CalendarEvent) => -event.id - 1;
 const isDraft = (event: CalendarEvent) => event.id < 0;
 
-export function GoalPlan({ items, change, edit }: {
+export function GoalPlan({ items, originalItems, change, edit }: {
   items: DraftItem[];
+  originalItems: DraftItem[];
   change: (items: DraftItem[]) => void;
   edit: (position: number) => void;
 }) {
+  const originalByIndex = useMemo(() => new Map(originalItems.map(item => [item.index, item])), [originalItems]);
   const drafts = useMemo(() => items.map(previewEvent), [items]);
   const first = items.map(item => item.date).sort()[0];
   const last = drafts.map(event => dayKey(lastDay(event))).sort().at(-1) ?? first;
@@ -86,10 +89,12 @@ export function GoalPlan({ items, change, edit }: {
     change(next);
   };
 
+  const itinerary = items.some(item => item.itinerary_detail);
   const rows = [...visible, ...(!weekly ? calendar.filter(event => occursOn(event, days[0])) : [])]
-    .sort((a, b) => Number(a.all_day) - Number(b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
+    .sort((a, b) => (itinerary ? dayKey(new Date(a.start_at)).localeCompare(dayKey(new Date(b.start_at))) : 0) || Number(a.all_day) - Number(b.all_day) || Date.parse(a.start_at) - Date.parse(b.start_at));
   const visibleItems = visible.map(event => items[draftPosition(event)]);
-  const hasExplanation = visibleItems.some(item => item.explanation || item.step_support);
+  const explanation = (item: DraftItem) => item.explanation !== item.step_support?.text && item.explanation !== item.itinerary_detail?.guidance ? item.explanation : null;
+  const hasExplanation = visibleItems.some(item => explanation(item) || (!item.itinerary_detail && item.step_support));
   const hasBenefit = visibleItems.some(item => item.benefit);
   const columns = 1 + Number(hasExplanation) + Number(hasBenefit);
 
@@ -119,7 +124,7 @@ export function GoalPlan({ items, change, edit }: {
           {hasExplanation && <span>{tr("Пояснение", "Explanation")}</span>}
           {hasBenefit && <span>{tr("Что даст этот шаг", "What you gain")}</span>}
         </div>
-        <ul className="event-list is-cards">{rows.map(event => {
+        <ul className="event-list is-cards">{rows.map((event, rowIndex) => {
           const position = draftPosition(event);
           const item = isDraft(event) ? items[position] : null;
           const time = event.all_day ? tr("Без времени", "Untimed") : eventTimeRange(event);
@@ -127,22 +132,28 @@ export function GoalPlan({ items, change, edit }: {
             <button type="button" className="goal-step-button" onClick={() => editEvent(event)}><span className="event-time">{time}</span><span>{event.title}</span></button>
             <small>{tr("В календаре", "In calendar")}</small>
           </li>;
-          return <li key={item.goal_step_id ?? item.index} className="event-item goal-columns goal-step" data-columns={columns}
+          const original = originalByIndex.get(item.index);
+          const rescheduled = original && (item.date !== original.date || item.time !== original.time || item.end_time !== original.end_time || item.end_date !== original.end_date);
+          const startsDay = weekly && itinerary && (!rowIndex || dayKey(new Date(rows[rowIndex - 1].start_at)) !== item.date);
+          return <Fragment key={item.goal_step_id ?? item.index}>
+            {startsDay && <li><h4 className="schedule-heading pt-2">{dayTitle(parseDayKey(item.date)!)}</h4></li>}
+            <li className="event-item goal-columns goal-step" data-columns={columns}
             draggable={!weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
             onDragEnd={() => setDragged(null)} onDragOver={e => { if (dragged !== null) e.preventDefault(); }}
             onDrop={e => { if (dragged === null) return; e.preventDefault(); exchange(dragged, position); setDragged(null); }}>
             <button type="button" className="goal-step-button" onClick={() => edit(position)}
               aria-label={`${tr("Редактировать шаг", "Edit step")}: ${item.title}`}>
-              <span className="event-time">{weekly && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
+              <span className="event-time">{weekly && !itinerary && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
               <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>
             </button>
             {hasExplanation && <div className="goal-note space-y-1.5">
-              {(item.explanation || item.step_support) && <small>{tr("Пояснение", "Explanation")}</small>}
-              {item.explanation && item.explanation !== item.step_support?.text && <p>{item.explanation}</p>}
-              <GoalStepSupport support={item.step_support} />
+              {(explanation(item) || (!item.itinerary_detail && item.step_support)) && <small>{tr("Пояснение", "Explanation")}</small>}
+              {explanation(item) && <p>{item.explanation}</p>}
+              {!item.itinerary_detail && <GoalStepSupport support={item.step_support} />}
             </div>}
             {hasBenefit && <span className="goal-note">{item.benefit && <><small>{tr("Что даст этот шаг", "What you gain")}</small>{item.benefit}</>}</span>}
-          </li>;
+            {item.itinerary_detail && <ItineraryDetails detail={item.itinerary_detail} title={item.title} support={item.step_support} block={rescheduled ? event : undefined} />}
+          </li></Fragment>;
         })}</ul>
       </div>}
       <Dialog open={!!calendarEdit} title={tr("Редактировать задачу календаря", "Edit calendar task")} onClose={() => setCalendarEdit(null)}>

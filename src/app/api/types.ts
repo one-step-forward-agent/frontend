@@ -129,6 +129,7 @@ export interface Calendar {
 
 export interface CalendarEvent {
   step_support?: StepSupport | null;
+  itinerary_detail?: ItineraryDetail | null;
   visibility?: TaskVisibility;
   shared_friend_ids?: number[];
   id: number;
@@ -229,6 +230,27 @@ export interface EventLink {
   provider: string;
 }
 
+export type ItineraryStop = {
+  kind: "arrival" | "departure" | "visit" | "event" | "meal" | "transit" | "rest";
+  timing: "scheduled" | "suggested";
+  place?: string | null;
+  address?: string | null;
+  guidance?: string | null;
+  destination_timezone?: string | null;
+  destination_date?: string | null;
+  destination_time?: string | null;
+  source_date?: string | null;
+  source_time?: string | null;
+  source_timezone?: string | null;
+  source_url?: string | null;
+  route_url?: string | null;
+  booking_url?: string | null;
+};
+
+export type ItineraryDetail = ItineraryStop & {
+  stops?: (ItineraryStop & { title: string; time: string | null; end_time: string | null; minutes?: number })[];
+};
+
 type StepSupportLink = { label: string; url: string };
 
 export type StepSupport = {
@@ -244,6 +266,7 @@ export interface DraftItem {
   explanation?: string;
   benefit?: string;
   step_support?: StepSupport | null;
+  itinerary_detail?: ItineraryDetail | null;
   index: number;
   title: string;
   date: string;
@@ -273,6 +296,7 @@ export interface CalendarTarget {
 /** A task as the assistant shows it in answers. */
 export interface AssistantEvent {
   step_support?: StepSupport | null;
+  itinerary_detail?: ItineraryDetail | null;
   id: number;
   title: string;
   start: string;
@@ -307,10 +331,29 @@ export type AssistantForm =
 
 export type AssistantPlanningInput = {
   kind: "month" | "date";
+  purpose?: "travel_month" | "travel_start" | "travel_end";
   min: string;
   max?: string;
   value?: string;
 };
+
+export interface TravelSelection {
+  tier: "economy" | "standard" | "premium";
+  accommodation: "hostel" | "hotel" | "apartment" | "none";
+  flights: "unspecified" | "economy" | "business" | "none";
+}
+
+export interface TravelOptions extends TravelSelection {
+  nights: number;
+  origin: string | null;
+  destination: string;
+  tiers: {
+    id: TravelSelection["tier"];
+    accommodation: TravelSelection["accommodation"];
+    flights: TravelSelection["flights"];
+    multiplier: number;
+  }[];
+}
 
 export type AssistantReply = AssistantReplyBody & { step_support?: StepSupport | null; planning_input?: AssistantPlanningInput; trusted_quick_replies?: boolean; assignment_choices?: { kind: "friend" | "team" | "new_team"; label: string; team_id?: number; team_tag?: string; team_name?: string }[]; assistant_form?: AssistantForm; onboarding_planning?: boolean; message_id?: number; question?: ChatQuestion; replies?: string[]; proactivity?: { status: "offered" | "proposed" | "dismissed" } };
 
@@ -318,6 +361,7 @@ type AssistantReplyBody =
   | {
       kind: "proposal";
       goal_plan?: boolean;
+      travel_options?: TravelOptions;
       goal_reference?: { text: string; url: string };
       draft_id: number;
       events: DraftItem[];
@@ -330,6 +374,7 @@ type AssistantReplyBody =
   | {
       kind: "created" | "updated";
       goal_plan?: boolean;
+      travel_options?: TravelOptions;
       events: AssistantEvent[];
       event_ids: number[];
       /** "Перенесла «…» на …" after the move buttons */

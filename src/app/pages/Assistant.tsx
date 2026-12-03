@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { pasteFiles } from "../lib/files";
 import { ApiError, api } from "../api/client";
 import { useAssistantInbox } from "../lib/assistantInbox";
+import { useAssistantDwell } from "../lib/assistantDwell";
+import { useAuth } from "../auth";
 import { TeamTaskAccept } from "../components/TeamTaskAccept";
 import { AssignedTaskSchedule } from "../components/AssignedTaskSchedule";
 import { TelegramPrompt } from "../components/TelegramPrompt";
@@ -13,6 +15,7 @@ import type {
   ChatQuestion,
   ChatFile,
   DraftItem,
+  TravelSelection,
   HistoryMessage,
   ReminderSettings,
   DeleteScope,
@@ -27,8 +30,10 @@ import { DeleteScopeButtons } from "../components/events";
 import { RecommendationList } from "../components/recommendations";
 import { RichText } from "../components/RichText";
 import { GoalPlan } from "../components/GoalPlan";
+import { ItineraryDetails } from "../components/ItineraryDetails";
 import { GoalStepSupport } from "../components/GoalStepSupport";
 import { AssistantForm } from "../components/AssistantForm";
+import { TravelBudget } from "../components/TravelBudget";
 import { PlanningInput } from "../components/PlanningInput";
 import { TagList } from "../components/tags";
 import { Icon } from "../components/icons";
@@ -60,7 +65,7 @@ const GLASS_BODY = GLASS_BODY_FLAT;
 type Message =
   // `voice`: a voice message, shown as audio as in a messenger (the assistant gets what was said)
   | { id: number; role: "user"; text: string; file?: ChatFile; files?: ChatFile[]; voice?: { src: string; duration: number } }
-  | { id: number; role: "assistant"; reply: AssistantReply; serverId?: number; rating?: -1 | 1 | null }
+  | { id: number; role: "assistant"; reply: AssistantReply; travelDraftId?: number; serverId?: number; rating?: -1 | 1 | null }
   | { id: number; role: "error"; text: string };
 
 // Everything else is asked in words; the day, the calendar and the stats have their own screens
@@ -116,6 +121,11 @@ function ProactiveOffer({ messageId, reply, onReply, onAppend }: { messageId: nu
   </div>;
 }
 
+function travelDraftId(message: Message) {
+  if (message.role !== "assistant") return undefined;
+  return message.reply.kind === "proposal" && message.reply.travel_options ? message.reply.draft_id : message.travelDraftId;
+}
+
 function fromHistory(items: HistoryMessage[]): Message[] {
   return items.map((item) =>
     item.role === "user"
@@ -145,14 +155,21 @@ function fromHistory(items: HistoryMessage[]): Message[] {
 
 export function AssistantPage() {
   useTitle(tr("Ассистент", "Assistant"));
-  return <AssistantChat />;
+  const { user } = useAuth();
+  const account = user && !user.telegram_linked_at ? user.id : undefined;
+  const showTelegramOffer = useAssistantDwell(account);
+  return <AssistantChat telegramOfferAccount={showTelegramOffer ? account : undefined} />;
 }
 
 /**
  * The chat itself. On its page it fills the screen; as a panel it sits in the corner of every section.
  * Either way the messages scroll inside and the input stays at the bottom, always in view.
  */
-export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onClose?: () => void }) {
+export function AssistantChat({ panel = false, onClose, telegramOfferAccount }: {
+  panel?: boolean;
+  onClose?: () => void;
+  telegramOfferAccount?: number;
+}) {
   const { query } = useLocation();
   const inbox = useAssistantInbox();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -380,9 +397,15 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
   const replace = (id: number, reply: AssistantReply) =>
     setMessages((items) =>
       items.map((item) =>
-        item.id === id && item.role === "assistant" ? { ...item, reply } : item
+        item.id === id && item.role === "assistant" ? { ...item, travelDraftId: travelDraftId(item), reply } : item
       )
     );
+
+  const latestTravelProposal = new Map<number, number>();
+  for (const message of messages) {
+    const draftId = travelDraftId(message);
+    if (draftId !== undefined) latestTravelProposal.set(draftId, message.id);
+  }
 
   const quick = (action: (typeof QUICK_ACTIONS)[number]) => {
     if (!action.fill) return send(action.label);
@@ -475,14 +498,15 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
                 </li>
               ))}
             </ul>
-            <div className="w-full max-w-md mt-4">
-              <TelegramPrompt place="chat" compact />
-            </div>
           </div>
         )}
 
-        {messages.map((message, position) => (
-          <ChatMessage
+        {messages.map((message, position) => {
+          const draftId = travelDraftId(message);
+          if (draftId !== undefined && latestTravelProposal.get(draftId) !== message.id) {
+            return <p key={message.id} className="px-3 text-xs text-gray-500 dark:text-gray-400">{tr("План поездки обновлён ниже.", "An updated trip plan appears below.")}</p>;
+          }
+          return <ChatMessage
             key={message.id}
             message={message}
             onReply={replace}
@@ -493,8 +517,8 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
             } : undefined}
             active={message.id === lastAssistant?.id}
             send={busy ? undefined : send}
-          />
-        ))}
+          />;
+        })}
 
         {busy && (
           <div
@@ -520,6 +544,11 @@ export function AssistantChat({ panel = false, onClose }: { panel?: boolean; onC
 
       {/* ─── Быстрые команды + Composer: всегда внизу ─── */}
       <div className={cn("shrink-0 pt-2", panel && "px-3 pb-3")}>
+        {!panel && <div aria-live="polite">
+          {telegramOfferAccount !== undefined && (
+            <TelegramPrompt key={telegramOfferAccount} place={`assistant.${telegramOfferAccount}`} compact assistant />
+          )}
+        </div>}
         <div
           className="mb-2 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]"
           role="group"
@@ -684,6 +713,7 @@ function ChatMessage({
                 {reply.kind === "updated" ? reply.text ?? tr("Изменила", "Updated") : tr("Добавила в календарь", "Added to the calendar")}
               </p>
               {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
+              {reply.travel_options && <TravelBudget travel={reply.travel_options} />}
               {reply.goal_plan ? <SavedGoalPlan events={reply.events} /> : <AssistantEvents events={reply.events} />}
               {reply.kind === "updated" && reply.moved && (
                 <MoveBackButton moved={reply.moved} onDone={(next) => onReply(message.id, next)} />
@@ -782,7 +812,9 @@ function ChatMessage({
 }
 
 function SavedGoalPlan({ events }: { events: AssistantEvent[] }) {
-  const firstDay = events.length ? dayKey(new Date(events[0].start)) : null;
+  const itinerary = events.some(event => event.itinerary_detail);
+  const ordered = itinerary ? [...events].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)) : events;
+  const firstDay = ordered.length ? dayKey(new Date(ordered[0].start)) : null;
   return (
     <section className="space-y-2">
       <p>{tr("Где найти план: открой «Календарь», выбери дату и нажми на задачу. Для нового плана напиши цель в «Ассистенте».", "To find your plan, open Calendar, choose a date, and select a task. To make another plan, tell Assistant your goal.")}</p>
@@ -790,9 +822,11 @@ function SavedGoalPlan({ events }: { events: AssistantEvent[] }) {
         {tr("Открыть план в календаре", "Open plan in Calendar")}
       </Link>
       <ul className="space-y-2">
-        {events.map(event => <li key={event.id} className="space-y-1.5 rounded-lg border border-sky-500/20 p-2.5">
+        {ordered.map((event, index) => <li key={event.id} className="space-y-1.5 rounded-lg border border-sky-500/20 p-2.5">
+          {itinerary && dayKey(new Date(event.start)) !== (index ? dayKey(new Date(ordered[index - 1].start)) : "") && <h3 className="schedule-heading">{relativeDay(new Date(event.start))}</h3>}
+          {itinerary && !event.all_day && <p className="text-xs tabular-nums">{formatTime(new Date(event.start))}–{formatTime(new Date(event.end))}</p>}
           <Link to={`/events/${event.id}`} className="font-medium text-sky-700 underline dark:text-sky-300">{event.title}</Link>
-          <GoalStepSupport support={event.step_support} />
+          {event.itinerary_detail ? <ItineraryDetails detail={event.itinerary_detail} title={event.title} support={event.step_support} /> : <GoalStepSupport support={event.step_support} />}
         </li>)}
       </ul>
     </section>
@@ -1906,7 +1940,8 @@ function Proposal({
 }) {
   const [items, setItems] = useState<DraftItem[]>(reply.events);
   const [calendars, setCalendars] = useState<string[]>(reply.calendars ?? []);
-  const [busy, setBusy] = useState<"confirm" | "cancel" | null>(null);
+  const [busy, setBusy] = useState<"confirm" | "cancel" | "travel" | null>(null);
+  const [travel, setTravel] = useState(reply.travel_options);
   const reportError = useErrorToast();
 
   const dirty = JSON.stringify(items) !== JSON.stringify(reply.events);
@@ -1914,7 +1949,7 @@ function Proposal({
     setItems(current => current.map((item, position) => {
       if (position !== index) return item;
       if (goalPlan && values.title !== undefined && values.title.trim() !== item.title.trim()) {
-        return { ...item, ...values, explanation: undefined, benefit: undefined, step_support: undefined };
+        return { ...item, ...values, explanation: undefined, benefit: undefined, step_support: undefined, itinerary_detail: undefined };
       }
       return { ...item, ...values };
     }));
@@ -1930,6 +1965,26 @@ function Proposal({
         onReply({ kind: "cancelled", text: tr("Этот черновик уже обработан или устарел.", "This draft has already been handled or is out of date.") });
       } else {
         reportError(TEMPORARY_ERROR);
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const changeTravel = async (selection: TravelSelection) => {
+    if (!travel || busy) return;
+    setBusy("travel");
+    setTravel({ ...travel, ...selection });
+    try {
+      const saved = await api.assistant.setTravelOptions(reply.draft_id, selection);
+      if (saved.kind === "proposal" && saved.travel_options) setTravel(saved.travel_options);
+      else onReply(saved);
+    } catch (error) {
+      setTravel(travel);
+      if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
+        onReply({ kind: "cancelled", text: tr("Этот черновик уже обработан или устарел.", "This draft has already been handled or is out of date.") });
+      } else {
+        reportError(errorText(error));
       }
     } finally {
       setBusy(null);
@@ -2144,7 +2199,8 @@ function Proposal({
         </Button>
       )}
 
-      {goalPlan && <GoalPlan items={items} change={setItems} edit={setGoalEditor} />}
+      {travel && <TravelBudget travel={travel} change={changeTravel} disabled={busy !== null} />}
+      {goalPlan && <GoalPlan items={items} originalItems={reply.events} change={setItems} edit={setGoalEditor} />}
       {goalPlan && <Dialog open={goalEditor !== null} title={tr("Редактировать шаг", "Edit step")} onClose={() => setGoalEditor(null)}>
         {goalEditor !== null && items[goalEditor] && renderEditor(items[goalEditor], goalEditor)}
         <Button size="sm" className="mt-3" onClick={() => setGoalEditor(null)}>{tr("Готово", "Done")}</Button>
@@ -2189,7 +2245,7 @@ function Proposal({
           size="sm"
           icon={isChange ? "check" : "plus"}
           busy={busy === "confirm"}
-          disabled={!items.length || items.some((item) => !item.title.trim())}
+          disabled={busy !== null || !items.length || items.some((item) => !item.title.trim())}
           onClick={confirm}
         >
           {isChange ? tr("Сохранить", "Save") : tr("Добавить", "Add")} {items.length > 1 ? `(${items.length})` : ""}
@@ -2198,6 +2254,7 @@ function Proposal({
           variant="ghost"
           size="sm"
           busy={busy === "cancel"}
+          disabled={busy !== null}
           onClick={() => run("cancel", () => api.assistant.cancelDraft(reply.draft_id))}
         >
           {tr("Отмена", "Cancel")}

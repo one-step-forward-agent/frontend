@@ -15,6 +15,7 @@ import type {
   ResearchSummary,
   AgendaScope,
   AssistantReply,
+  TravelSelection,
   Calendar,
   CalendarEvent,
   EventCreate,
@@ -385,6 +386,8 @@ export const api = {
       request<AssistantReply>("/api/assistant/topic", json("POST", { title, text }), "assistant_topic"),
     updateDraft: (draftId: number, items: Partial<DraftItem>[]) =>
       request<AssistantReply>(`/api/assistant/drafts/${draftId}`, json("PUT", { items }), "assistant_draft_edit"),
+    setTravelOptions: (draftId: number, selection: TravelSelection) =>
+      request<AssistantReply>(`/api/assistant/drafts/${draftId}/travel-options`, json("PUT", selection)),
     setDraftCalendars: (draftId: number, calendars: string[]) =>
       request<AssistantReply>(`/api/assistant/drafts/${draftId}/calendars`, json("POST", { calendars }), "assistant_draft_calendars"),
     confirmDraft: (draftId: number, scope: DeleteScope = "one") =>

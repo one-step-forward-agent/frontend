@@ -26,7 +26,12 @@ function hiddenHere(place: string): boolean {
  * else in the app says so. Shown only while Telegram is not linked; one button opens the bot with the code.
  * `place` names where it stands, so closing it there does not hide it elsewhere.
  */
-export function TelegramPrompt({ place, compact = false, closable = true }: { place: string; compact?: boolean; closable?: boolean }) {
+export function TelegramPrompt({ place, compact = false, closable = true, assistant = false }: {
+  place: string;
+  compact?: boolean;
+  closable?: boolean;
+  assistant?: boolean;
+}) {
   const { user, reload } = useAuth();
   const [hidden, setHidden] = useState(() => closable && hiddenHere(place));
   const [link, setLink] = useState<TelegramLink | null>(null);
@@ -77,7 +82,8 @@ export function TelegramPrompt({ place, compact = false, closable = true }: { pl
       className={cn(
         "relative rounded-2xl text-left",
         "bg-sky-500/[0.08] dark:bg-sky-400/[0.08] ring-1 ring-sky-400/30",
-        compact ? "p-3" : "p-4"
+        compact ? "p-3" : "p-4",
+        assistant && "mb-2",
       )}
     >
       {closable && (
@@ -97,8 +103,18 @@ export function TelegramPrompt({ place, compact = false, closable = true }: { pl
           </svg>
         </span>
         <div className="min-w-0 space-y-2">
-          <p className="text-sm font-semibold text-gray-900 dark:text-white">{tr("Подключите Telegram — это 1 минута", "Connect Telegram — it takes a minute")}</p>
-          {!compact && (
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">
+            {assistant ? tr("Планируйте с Deyla в Telegram", "Plan with Deyla in Telegram")
+              : tr("Подключите Telegram — это 1 минута", "Connect Telegram — it takes a minute")}
+          </p>
+          {assistant ? (
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {tr(
+                "Пересылайте Deyla билеты на события, поездки и перелёты и сообщения с дедлайнами из личных чатов. Добавьте бота в группу и упомяните его в ответе на сообщение, чтобы сохранить договорённость в календаре.",
+                "Forward event and travel tickets, flight bookings and deadlines from private chats to Deyla. Add the bot to a group and mention it in a reply to add the agreed deadline to your calendar."
+              )}
+            </p>
+          ) : !compact && (
             <p className="text-sm text-gray-600 dark:text-gray-300">
               {tr(
                 "В Telegram приходят напоминания и план на утро, а боту можно писать и надиктовывать задачи, пересылать билеты и документы.",

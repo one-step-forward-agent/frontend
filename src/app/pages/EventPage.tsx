@@ -5,6 +5,7 @@ import type { CalendarEvent, DeleteScope, EventFile } from "../api/types";
 import { DeleteScopeButtons, EventForm, type EventPrefill } from "../components/events";
 import { AssignedTaskSchedule } from "../components/AssignedTaskSchedule";
 import { TagList } from "../components/tags";
+import { ItineraryDetails } from "../components/ItineraryDetails";
 import { GoalStepSupport } from "../components/GoalStepSupport";
 import { Icon } from "../components/icons";
 import {
@@ -314,7 +315,9 @@ export function EventPage({ id }: { id: number }) {
             {item.description}
           </p>
         )}
-        {item.step_support && <div className="mt-5"><GoalStepSupport support={item.step_support} /></div>}
+        {(item.itinerary_detail || item.step_support) && <div className="mt-5">
+          {item.itinerary_detail ? <ItineraryDetails detail={item.itinerary_detail} title={item.title} support={item.step_support} /> : <GoalStepSupport support={item.step_support} />}
+        </div>}
       </GlassCard>
 
       <div className="mt-6 space-y-6">
