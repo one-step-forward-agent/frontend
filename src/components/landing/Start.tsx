@@ -16,6 +16,7 @@ import { tr } from "@/i18n";
 import { api } from "@/app/api/client";
 import type { BlogPost } from "@/types/blog";
 import { BlogCard } from "./BlogCard";
+import { DeylaAvatar, LandingActions, useLandingAction } from "./LandingActions";
 import "@/app/app.css";
 
 /* ═══════════════════════════════════════════════════════════
@@ -32,25 +33,27 @@ export const Start: React.FC = () => {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-white overflow-x-clip">
-      <PageBackdrop />
-      <LandingHeader />
+    <LandingActions>
+      <div className="relative min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-white overflow-x-clip">
+        <PageBackdrop />
+        <LandingHeader />
 
-      <div className="relative z-10">
-        <Hero onStart={start} />
-        <HowItWorks onStart={start} />
-        <UserCaseCarousel paused={finalCtaActive} onStart={start} />
-        
-        <FAQSection />
-        <FinalCTA onStart={start} onActiveChange={handleFinalCtaActive} />
-        
-        <SocialMediaSection />
-        
-        <ReviewsSection />
-        <BlogsSection />
-        <LandingFooter />
+        <div className="relative z-10">
+          <Hero onStart={start} />
+          <HowItWorks onStart={start} />
+          <UserCaseCarousel paused={finalCtaActive} onStart={start} />
+
+          <FAQSection />
+          <FinalCTA onStart={start} onActiveChange={handleFinalCtaActive} />
+
+          <SocialMediaSection />
+
+          <ReviewsSection />
+          <BlogsSection />
+          <LandingFooter />
+        </div>
       </div>
-    </div>
+    </LandingActions>
   );
 };
 
@@ -151,20 +154,6 @@ const ChatContextMenu: React.FC = () => (
   </div>
 );
 
-const RegisterButton: React.FC = () => (
-  <div className="mt-1">
-    <LiquidButton 
-      href="https://deyla.tech/register" 
-      target="_blank" 
-      rel="noreferrer" 
-      className="h-7 px-3 text-xs bg-blue-600/10 text-blue-600 dark:text-blue-400 ring-blue-500/20 hover:bg-blue-600/20"
-    >
-      {tr("Зарегистрироваться", "Register")}
-      <ArrowRight size={12} />
-    </LiquidButton>
-  </div>
-);
-
 const WorksList: React.FC = () => (
   <div>
     <p className="text-xs uppercase tracking-wide text-blue-600 dark:text-blue-400 font-semibold mb-2">
@@ -262,7 +251,7 @@ const AnimatedChat: React.FC<AnimatedChatProps> = ({
     return (
       <div className="flex items-end gap-2 mb-3">
         {isLatest ? (
-          <img src="/images/MaskotGirl.webp" alt="Deyla" className="w-7 h-7 rounded-full object-cover shrink-0 shadow-md ring-1 ring-white/40" />
+          <DeylaAvatar />
         ) : (
           <div className="w-7 h-7 shrink-0" />
         )}
@@ -329,10 +318,10 @@ const CalendarResponse: React.FC<{ onAction?: (action: 'sure' | 'later') => void
             <span>{tr("Не успели задачу? Перенесём на завтра?", "Didn't finish a task? Move it to tomorrow?")}</span>
           </div>
           <div className="mt-2 flex gap-1">
-            <button onClick={() => onAction?.('sure')} type="button" className="px-2.5 h-6 rounded text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+            <button data-landing-managed="" onClick={() => onAction?.('sure')} type="button" className="px-2.5 h-6 rounded text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
               {tr("Давай", "Sure")}
             </button>
-            <button onClick={() => onAction?.('later')} type="button" className="px-2 h-6 rounded text-xs font-medium text-blue-700/70 dark:text-blue-300/70 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors">
+            <button data-landing-managed="" onClick={() => onAction?.('later')} type="button" className="px-2 h-6 rounded text-xs font-medium text-blue-700/70 dark:text-blue-300/70 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors">
               {tr("Позже", "Later")}
             </button>
           </div>
@@ -350,10 +339,10 @@ const DeadlineProposal: React.FC<{ onAction?: (action: 'do' | 'not_now') => void
     <WorksList />
     {!actionTaken && (
       <div className="mt-3 flex gap-2">
-        <button onClick={() => onAction?.('do')} className="px-3 py-1.5 rounded-full text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+        <button data-landing-managed="" onClick={() => onAction?.('do')} className="px-3 py-1.5 rounded-full text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 transition-colors">
           {tr("Надо сделать", "Do it")}
         </button>
-        <button onClick={() => onAction?.('not_now')} className="px-3 py-1.5 rounded-full text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+        <button data-landing-managed="" onClick={() => onAction?.('not_now')} className="px-3 py-1.5 rounded-full text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
           {tr("Не сейчас", "Not now")}
         </button>
       </div>
@@ -423,8 +412,19 @@ const HeroScene: React.FC = () => {
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, []);
 
-  const handleCalAction = (act: 'sure' | 'later') => setCalAction(act);
-  const handleDeadAction = (act: 'do' | 'not_now') => setDeadAction(act);
+  const offer = useLandingAction();
+  const handleCalAction = (action: 'sure' | 'later') => {
+    setCalAction(action);
+    offer(`hero.move_task.${action}`, action === "sure"
+      ? tr("Перенесу незавершённую задачу на завтра и найду свободное время.", "I’ll move the unfinished task to tomorrow and find an open slot.")
+      : tr("Оставлю задачу на месте и предложу перенести её позже.", "I’ll keep the task where it is and offer to reschedule it later."));
+  };
+  const handleDeadAction = (action: 'do' | 'not_now') => {
+    setDeadAction(action);
+    offer(`hero.overdue.${action}`, action === "do"
+      ? tr("Сначала разберу просроченные дела и покажу, какие могу взять на себя.", "I’ll review your overdue tasks and show which ones I can take on.")
+      : tr("Оставлю список под рукой, чтобы вернуться к нему позже.", "I’ll keep the list handy so you can get back to it later."));
+  };
 
   const dynamicMessages: AnimatedMessage[] = [
     { 
@@ -445,18 +445,6 @@ const HeroScene: React.FC = () => {
     { role: "deyla", content: <DeadlineProposal onAction={handleDeadAction} actionTaken={!!deadAction} /> },
   ];
 
-  if (calAction === 'sure') {
-    dynamicMessages.push({ role: "deyla", text: tr("Отлично! Давай зарегистрируемся, чтобы я могла сохранять твои задачи.", "Great! Let's register so I can save your tasks."), content: <RegisterButton /> });
-  } else if (calAction === 'later') {
-    dynamicMessages.push({ role: "deyla", text: tr("Хорошо, напомню позже. А пока давай зарегистрируемся.", "Okay, I'll remind you later. Meanwhile, let's register."), content: <RegisterButton /> });
-  }
-
-  if (deadAction === 'do') {
-    dynamicMessages.push({ role: "deyla", text: tr("Супер! Я готова приступить. Зарегистрируйтесь, чтобы я начала выполнять задачи.", "Awesome! I'm ready. Register to let me start doing the tasks."), content: <RegisterButton /> });
-  } else if (deadAction === 'not_now') {
-    dynamicMessages.push({ role: "deyla", text: tr("Поняла, отложим. Когда будете готовы — я здесь. Зарегистрируйтесь, чтобы сохранить прогресс.", "Got it, we'll postpone. I'm here when you're ready. Register to save progress."), content: <RegisterButton /> });
-  }
-
   return (
     <div className="relative w-full min-w-0" style={{ containerType: "inline-size", aspectRatio: `${HERO_SCENE_W / HERO_SCENE_H}` }} role="img">
       <div className="absolute top-0 left-0 origin-top-left" style={{ width: HERO_SCENE_W, height: HERO_SCENE_H, transform: `scale(calc(100cqw / ${HERO_SCENE_W * 1.05}px))` }}>
@@ -476,7 +464,7 @@ const HeroScene: React.FC = () => {
 };
 
 const Hero: React.FC<{ onStart: () => void }> = ({ onStart }) => (
-  <section className="relative">
+  <section data-landing-section="hero" className="relative">
     <div className="max-w-6xl mx-auto px-4 md:px-6 pt-28 md:pt-40 lg:pt-52 pb-4 md:pb-6 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center min-w-0">
       <div className="text-eyebrow min-w-0">
         <h1 className="text-eyebrowtext-4xl md:text-6xl font-semibold tracking-tight leading-[1.05]">
@@ -507,7 +495,7 @@ const Hero: React.FC<{ onStart: () => void }> = ({ onStart }) => (
    ═══════════════════════════════════════════════════════════ */
 
 const HowItWorks: React.FC<{ onStart: () => void }> = ({ onStart }) => (
-  <section className="py-16 md:py-24 px-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/20">
+  <section data-landing-section="how-it-works" className="py-16 md:py-24 px-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/20">
     <div className="max-w-6xl mx-auto">
       <h2 className="text-3xl md:text-5xl font-semibold tracking-tight text-center text-gray-900 dark:text-white mb-16">
         {tr("Три шага до спокойного дня", "Three steps to a calm day")}
@@ -736,7 +724,7 @@ const DeylaChatCard: React.FC<{ deylaMessage: React.ReactNode; forwardedFrom?: s
         </div>
       )}
       <div className="flex items-end gap-2">
-        <img src="/images/MaskotGirl.webp" alt="Deyla" className="w-7 h-7 rounded-full object-cover shrink-0 shadow-md ring-1 ring-white/40" />
+        <DeylaAvatar />
         <div className="max-w-[86%] min-w-0">
           <div className="rounded-2xl rounded-bl-sm px-4 py-3 bg-white/55 dark:bg-white/[0.06] max-md:bg-white/95 dark:max-md:bg-gray-800/95 backdrop-blur-md max-md:backdrop-blur-none ring-1 ring-white/50 dark:ring-white/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_8px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_2px_8px_rgba(0,0,0,0.25)]">
             <div className="text-sm text-gray-900 dark:text-white leading-snug">{deylaMessage}</div>
@@ -949,7 +937,7 @@ const SlideFriends: React.FC<{ mobile: boolean; onStart: () => void }> = ({ mobi
    ═══════════════════════════════════════════════════════════ */
 
 const SCREENSHOTS = [
-  { id: "today", title: tr("Все задачи и аналитика в одном месте.", "All your tasks and insights in one place."), bullets: [tr("недельный календарь", "weekly calendar"), tr("задачи, встречи и привычки", "tasks, meetings and habits")] },
+  { id: "today", title: tr("Все задачи и аналитика в одном месте.", "All your tasks and insights in one place."), bullets: [tr("задачи, встречи, привычки", "tasks, meetings, habits"), tr("прогресс и статистика", "progress and stats")] },
   { id: "assistant", title: tr("Deyla понимает ваши предпочтения и ход мыслей.", "Deyla understands your preferences and the way you think."), bullets: [tr("подстраивается под ваш ритм", "adapts to your rhythm"), tr("предлагает следующий шаг", "suggests the next step")] },
   { id: "ski-trip", title: tr("Спланируйте поездку с Deyla.", "Plan a trip with Deyla."), bullets: [tr("маршрут и расписание по дням", "route and day-by-day itinerary"), tr("добавление плана в календарь", "save it to your calendar")] },
   { id: "commandprojects", title: tr("Создавайте команды.", "Create teams."), bullets: [tr("прогресс по проектам и чек-листы", "project progress and checklists"), tr("умный ассистент команды", "smart team assistant")] },
@@ -960,6 +948,9 @@ const SCREENSHOTS = [
 ];
 
 const pagePreviews: Record<string, React.ComponentType> = {
+  assistant: React.lazy(() => import("./AssistantPreviews").then(({ PreferencesLandingPreview }) => ({ default: PreferencesLandingPreview }))),
+  comandassistant: React.lazy(() => import("./AssistantPreviews").then(({ OperationsLandingPreview }) => ({ default: OperationsLandingPreview }))),
+  doingforme: React.lazy(() => import("./AssistantPreviews").then(({ DelegationLandingPreview }) => ({ default: DelegationLandingPreview }))),
   today: React.lazy(() => import("./SchedulePreviews").then(({ WeekLandingPreview }) => ({ default: WeekLandingPreview }))),
   "ski-trip": React.lazy(() => import("./SchedulePreviews").then(({ SkiLandingPreview }) => ({ default: SkiLandingPreview }))),
   friends: React.lazy(() => import("./CollaborationPreviews").then(({ FriendsLandingPreview }) => ({ default: FriendsLandingPreview }))),
@@ -979,28 +970,12 @@ const FunctionalPagePreview: React.FC<{ item: typeof SCREENSHOTS[number] }> = ({
   }
 
   const Preview = pagePreviews[item.id];
-  if (Preview) {
-    return <div className="fd-app landing-app-preview rounded-2xl border border-slate-200 p-3 shadow-2xl dark:border-slate-700 sm:p-4">
-      <React.Suspense fallback={<div className="min-h-40" aria-busy="true" />}>
-        <Preview />
-      </React.Suspense>
-    </div>;
-  }
-
-  const rows: Record<string, string[]> = {
-    assistant: ["Ассистент", "Поставить задачу: «Составить весь маркетинговый ролик»", "Составить весь маркетинговый ролик", "28.10.2026 · 17:00–18:00", "Google Calendar · Яндекс Календарь · Apple Calendar", "Советы · Анализ идеи"],
-    comandassistant: ["Ассистент команды @DeylaProduction", "Задача поставлена. Готова выполнить её, в том числе через Gmail: найду контакты и отправлю письма.", "Поставь задачу другу сделать маркетинговый «вечный план» на товары только сегодня", "Оформить · Изменить · Отмена"],
-    doingforme: ["Ассистент", "Egor Andreyev вам прислал задачу: «Поднять Production» · хотите, я сделаю это сама?", "Сделай за меня"],
-  };
-  const content = rows[item.id] ?? [];
-  return (
-    <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900" aria-label={item.title}>
-      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800"><span className="h-2.5 w-2.5 rounded-full bg-blue-500"/><span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Deyla</span><span className="ml-auto text-xs text-slate-400">⌕　⋯</span></div>
-      <div className="space-y-3 p-4 md:p-6">
-        {content.map((line, index) => <div key={line} className={cn("rounded-xl px-3 py-2 text-xs md:text-sm", index === 0 ? "bg-slate-50 font-semibold text-slate-800 dark:bg-slate-800 dark:text-white" : index === content.length - 1 ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200" : "border border-slate-100 text-slate-600 dark:border-slate-800 dark:text-slate-300")}>{line}</div>)}
-      </div>
-    </div>
-  );
+  if (!Preview) return null;
+  return <div className="fd-app landing-app-preview rounded-2xl border border-slate-200 p-3 shadow-2xl dark:border-slate-700 sm:p-4">
+    <React.Suspense fallback={<div className="min-h-40" aria-busy="true" />}>
+      <Preview />
+    </React.Suspense>
+  </div>;
 };
 
 const SlideScreenshot: React.FC<{ mobile: boolean; item: typeof SCREENSHOTS[0]; onStart: () => void }> = ({ mobile, item, onStart }) => {
@@ -1116,7 +1091,7 @@ const UserCaseCarousel: React.FC<{ paused?: boolean; onStart: () => void }> = ({
   if (mobile) {
     return (
       <section id="usecases" className="relative" aria-label={tr("Сценарии использования", "Use cases")}>
-        {USE_CASE_SLIDES.map((slide) => <MobileSlide key={slide.id}>{(active) => slide.render(true, active, onStart)}</MobileSlide>)}
+        {USE_CASE_SLIDES.map((slide) => <MobileSlide key={slide.id}>{(active) => <div data-landing-section={slide.id}>{slide.render(true, active, onStart)}</div>}</MobileSlide>)}
       </section>
     );
   }
@@ -1127,7 +1102,7 @@ const UserCaseCarousel: React.FC<{ paused?: boolean; onStart: () => void }> = ({
         <div ref={stageRef} className="relative flex-1 w-full overflow-hidden">
           <div ref={trackRef} className="flex h-full will-change-transform" style={{ width: `${total * 100}%` }}>
             {USE_CASE_SLIDES.map((slide, i) => (
-              <div key={slide.id} className="h-full shrink-0" style={{ width: `${100 / total}%`, contain: "layout" }}>
+              <div key={slide.id} data-landing-section={slide.id} className="h-full shrink-0" style={{ width: `${100 / total}%`, contain: "layout" }}>
                 <ScaledSlide scale={scale} designWidth={designWidth} onMeasured={measuredCallbacks[i]}>
                   {slide.render(false, i === activeIndex, onStart)}
                 </ScaledSlide>
@@ -1220,7 +1195,7 @@ const FAQSection: React.FC = () => {
             const isOpen = openIndex === i;
             return (
               <div key={i} className="border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden bg-white/60 dark:bg-gray-900/40 backdrop-blur-sm">
-                <button type="button" onClick={() => setOpenIndex(isOpen ? null : i)} aria-expanded={isOpen} className="w-full flex items-center justify-between gap-4 p-5 text-left hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors">
+                <button type="button" data-landing-id={`faq.question.${i + 1}`} onClick={() => setOpenIndex(isOpen ? null : i)} aria-expanded={isOpen} className="w-full flex items-center justify-between gap-4 p-5 text-left hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors">
                   <span className="font-medium text-gray-900 dark:text-white">{item.q}</span>
                   <ChevronDown size={18} className={cn("shrink-0 text-gray-500 transition-transform duration-300", isOpen && "rotate-180")} aria-hidden="true" />
                 </button>

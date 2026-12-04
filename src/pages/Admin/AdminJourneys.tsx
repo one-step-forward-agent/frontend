@@ -53,6 +53,18 @@ const namedActions: Record<string, string> = {
   "landing.voice": tr("Попробовать голосом", "Try with voice"),
   "landing.use_case": tr("Начать бесплатно · сценарии", "Start for free · use cases"),
   "landing.final": tr("Начать бесплатно · нижний блок", "Start for free · final section"),
+  "landing.delegation.do_for_me": tr("Сделай за меня", "Do it for me"),
+  "landing.operations.open_digest": tr("Открыть сводку по заказам", "Open order digest"),
+  "landing.operations.review_emails": tr("Проверить письма поставщикам", "Review supplier emails"),
+  "landing.team.task.programme": tr("Согласовать программу", "Approve the programme"),
+  "landing.team.task.slides": tr("Подготовить презентацию", "Prepare the slides"),
+  "landing.team.task.invites": tr("Отправить приглашения", "Send the invitations"),
+  "landing.team.project.webinar": tr("Проект «Запуск вебинара»", "Webinar launch project"),
+  "landing.team.project.interviews": tr("Проект «Серия интервью»", "Interview series project"),
+  "landing.week.friday.slot": tr("Свободное окно в пятницу", "Free slot on Friday"),
+  "landing.week.friday.recommendation": tr("Рекомендация про пятницу", "Friday recommendation"),
+  "landing.friends.file.boarding": tr("Посадочные талоны", "Boarding passes"),
+  "landing.friends.file.concert": tr("Билеты на концерт", "Concert tickets"),
   "auth.sign_in": tr("Войти", "Sign in"),
   "auth.sign_up": tr("Зарегистрироваться", "Sign up"),
   "auth.email_code": tr("Получить код на email", "Get a code by email"),
@@ -83,7 +95,27 @@ const namedActions: Record<string, string> = {
 };
 const pageActions = new Map<string, string>(JOURNEY_PAGES.map(([, page, ru, en]) => [`link.${page}`, tr(ru, en)]));
 pageActions.set("link.AccountPage", tr("Профиль", "Profile"));
-const actionLabel = (action: string) => Object.hasOwn(namedActions, action) ? namedActions[action] : pageActions.get(action) ?? action;
+const weekTaskNames = [
+  tr("Планёрка", "Stand-up"), tr("Документы", "Paperwork"), tr("Дизайн", "Design"),
+  tr("Бриф", "Brief"), tr("Аналитика", "Analytics"), tr("Бюджет", "Budget"),
+  tr("Почта", "Inbox"), tr("Интервью", "Interview"), tr("Отчёт", "Report"),
+  tr("Проект", "Project"), tr("Демо", "Demo"), tr("Звонки", "Calls"),
+  tr("Учёба", "Study"), tr("Итоги", "Recap"),
+];
+
+function actionLabel(action: string) {
+  if (Object.hasOwn(namedActions, action)) return namedActions[action];
+  if (action.startsWith("landing.") && action.endsWith(".register")) {
+    const source = action.slice(0, -".register".length);
+    if (Object.hasOwn(namedActions, source)) return tr("Регистрация", "Register") + " · " + namedActions[source];
+  }
+  const task = /^landing\.week\.task\.(\d+)\.(open|save)$/.exec(action);
+  if (task && weekTaskNames[Number(task[1]) - 1]) {
+    const operation = task[2] === "save" ? tr("Сохранить задачу", "Save task") : tr("Открыть задачу", "Open task");
+    return `${operation} · ${weekTaskNames[Number(task[1]) - 1]}`;
+  }
+  return pageActions.get(action) ?? action;
+}
 
 function duration(ms: number) {
   if (ms > 0 && ms < 1000) return tr("< 1 с", "< 1 s");
@@ -186,6 +218,7 @@ type GraphNode = {
   visit_index?: number;
   support?: number | null;
   actions: { action: string; count?: number }[];
+  start_actions?: { action: string; count: number }[];
 };
 
 function JourneyGraph({ nodes, date, endLabel, supportTotal }: {
@@ -222,6 +255,25 @@ function JourneyGraph({ nodes, date, endLabel, supportTotal }: {
           ))}
         </ul>
       )}
+      {node.page === "Start" && <>
+        <h4 className="mt-4 text-sm font-medium">{tr("Действия на лендинге", "Landing actions")}</h4>
+        {node.start_actions?.length ? <ul className="mt-2 space-y-2 text-sm">
+          {node.start_actions.map(({ action, count }) => {
+            const type = action.endsWith(".response") ? tr("Показ ответа Deyla", "Deyla response shown")
+              : action.endsWith(".register") ? tr("Регистрация из ответа", "Register from response")
+              : action.endsWith(".dismiss") ? tr("Закрытие ответа", "Response dismissed")
+              : tr("Нажатие", "Click");
+            const label = actionLabel(action.replace(/\.(response|register|dismiss)$/, ""));
+            return <li key={action} className="flex items-start justify-between gap-3 rounded-md border border-gray-200 px-3 py-2 dark:border-white/10">
+              <span className="min-w-0">
+                <span className="block">{type}{label.startsWith("landing.") ? "" : ` · ${label}`}</span>
+                <code className="block break-all text-xs">{action}</code>
+              </span>
+              <strong className="tabular-nums">{number.format(count)}</strong>
+            </li>;
+          })}
+        </ul> : <p className={`mt-2 ${muted}`}>{tr("Действия не зафиксированы.", "No actions recorded.")}</p>}
+      </>}
     </section>
   );
   return (

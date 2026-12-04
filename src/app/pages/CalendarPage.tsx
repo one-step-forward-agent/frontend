@@ -94,7 +94,7 @@ export function CalendarTimeGrid({ children, ...grid }: ComponentProps<typeof Ti
   );
 }
 
-export function CalendarInsights({ items, month = false }: { items: ComponentProps<typeof RecommendationList>["items"]; month?: boolean }) {
+export function CalendarInsights({ items, month = false, onDiscuss }: { onDiscuss?: (index: number) => void; items: ComponentProps<typeof RecommendationList>["items"]; month?: boolean }) {
   return (
     <GlassCard>
       <div className="flex items-start gap-3">
@@ -112,6 +112,7 @@ export function CalendarInsights({ items, month = false }: { items: ComponentPro
         <div className="min-w-0 flex-1">
           <RecommendationList
             items={items}
+            onDiscuss={onDiscuss}
             label={
               month
                 ? tr("Deyla анализирует месяц…", "Deyla is analysing the month…")

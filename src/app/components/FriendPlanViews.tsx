@@ -29,7 +29,7 @@ export function FriendCalendarDays({ days, month, selected, today, countFor, onS
   </div>;
 }
 
-export function SharedEventRow({ title, completed, when, children }: { title: string; completed?: boolean; when: string; children?: ReactNode }) {
+export function SharedEventRow({ title, completed, when, children }: { title: ReactNode; completed?: boolean; when: string; children?: ReactNode }) {
   return <li className="space-y-2 rounded-lg border border-sky-300/40 bg-sky-500/5 p-3">
     <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1 break-words font-medium">{title}</span><Badge>{completed ? tr("Выполнено", "Completed") : tr("Общий доступ", "Shared")}</Badge></div>
     <p className="text-xs text-gray-500 dark:text-gray-400">{when}</p>

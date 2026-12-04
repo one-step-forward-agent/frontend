@@ -224,6 +224,22 @@ class JourneyRecorder {
     this.save();
   }
 
+  recordStartActions(actions: string[]) {
+    if (this.view?.snapshot.page !== "Start") return;
+    this.interact();
+    const snapshot = this.view?.snapshot;
+    if (!snapshot) return;
+    const counts = { ...snapshot.start_actions };
+    for (const action of actions) {
+      if (!/^[a-zA-Z][a-zA-Z0-9._-]{0,119}$/.test(action)) continue;
+      if (!Object.hasOwn(counts, action) && Object.keys(counts).length >= 256) continue;
+      counts[action] = Math.min(1_000_000, (counts[action] ?? 0) + 1);
+    }
+    snapshot.start_actions = counts;
+    this.enqueue(snapshot);
+    void this.flush();
+  }
+
   private click = (event: MouseEvent) => {
     if (!event.isTrusted || event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     this.interact();
@@ -288,6 +304,10 @@ class JourneyRecorder {
 }
 
 let recorder: JourneyRecorder | undefined;
+
+export function recordStartAction(...actions: string[]) {
+  recorder?.recordStartActions(actions);
+}
 
 export function JourneyTracking() {
   const { pathname, search } = useLocation();

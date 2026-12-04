@@ -9,6 +9,7 @@ export type JourneySnapshot = {
   observed_at: string;
   active_ms: number;
   transition_action?: string;
+  start_actions?: Record<string, number>;
   utm: JourneyUtm;
   expect_authenticated: boolean;
 };
@@ -29,7 +30,7 @@ export type JourneyFilters = JourneyUtm & {
   cursor?: string;
 };
 
-type PageVisit = { page: string; route: string; active_ms: number };
+type PageVisit = { page: string; route: string; active_ms: number; start_actions?: { action: string; count: number }[] };
 
 export type Journey = {
   id: string;

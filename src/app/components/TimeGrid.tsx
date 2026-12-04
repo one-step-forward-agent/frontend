@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { CalendarEvent } from "../api/types";
 import { dayKey, formatDate, occursOn, sameDay, startOfDay } from "../lib/format";
 import { taskColor } from "./tags";
@@ -104,7 +104,7 @@ function GridTask({ event, preview, readOnly, onClick, ...props }: HTMLAttribute
   preview?: DraftPreview;
   readOnly?: boolean;
 }) {
-  if (readOnly) return <span {...props} />;
+  if (readOnly && !preview) return <span {...props} />;
   if (!preview) return <Link to={`/events/${event.id}`} onClick={onClick} {...props} />;
   return <button type="button" {...props} onClick={(click) => {
     onClick?.(click);
@@ -118,6 +118,7 @@ export function TimeGrid({
   onOpenDay,
   draftPreview,
   previewHours,
+  renderDayOverlay,
   onPickTime,
   onMove,
 }: {
@@ -126,6 +127,7 @@ export function TimeGrid({
   draftPreview?: DraftPreview;
   /** A static excerpt of the grid, with smaller, non-interactive columns. */
   previewHours?: readonly [first: number, last: number];
+  renderDayOverlay?: (day: Date) => ReactNode;
   onOpenDay?: (day: Date) => void;
   /** `minutes` from midnight, on a whole or half hour */
   onPickTime?: (day: Date, minutes: number) => void;
@@ -524,6 +526,7 @@ export function TimeGrid({
                 );
               })}
 
+              {renderDayOverlay?.(day)}
               {/* Where the dragged task lands: its new time while the mouse is down */}
               {spot?.column === index && (
                 <span

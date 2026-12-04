@@ -33,13 +33,15 @@ export function RecommendationList({
   if (!full) {
     return (
       <ul className="recommendations-compact">
-        {items.map((item) => (
+        {items.map((item, index) => (
           <li key={item.title}>
-            <Link to={discussLink(item)} className="recommendation-line" title={item.text}>
+            {onDiscuss ? <button type="button" className="recommendation-line w-full text-left" title={item.text} onClick={() => onDiscuss(index)}>
+              <i aria-hidden="true" className="rec-dot" /><span className="truncate">{item.title}</span><Icon name="right" size={14} className="rec-arrow" />
+            </button> : <Link to={discussLink(item)} className="recommendation-line" title={item.text}>
               <i aria-hidden="true" className="rec-dot" />
               <span className="truncate">{item.title}</span>
               <Icon name="right" size={14} className="rec-arrow" />
-            </Link>
+            </Link>}
           </li>
         ))}
       </ul>

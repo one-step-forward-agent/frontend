@@ -29,7 +29,7 @@ import type {
 import { DeleteScopeButtons } from "../components/events";
 import { RecommendationList } from "../components/recommendations";
 import { RichText } from "../components/RichText";
-import { ChatUserBubble } from "../components/ChatBubbles";
+import { ChatAssistantBubble, ChatUserBubble } from "../components/ChatBubbles";
 import { CalendarExportTargets } from "../components/CalendarExportTargets";
 import { GoalPlan } from "../components/GoalPlan";
 import { ItineraryDetails } from "../components/ItineraryDetails";
@@ -673,136 +673,126 @@ function ChatMessage({
   }
 
   return (
-    <div className="flex justify-start" data-guided-form={active && (reply.assistant_form || reply.planning_input) ? "" : undefined}>
-      <div
-        className={cn(
-          "relative overflow-hidden rounded-2xl rounded-bl-sm p-4 text-sm max-w-[92%] w-full",
-          GLASS_BODY,
-          "text-gray-900 dark:text-white"
-        )}
-      >
-        <div className="relative space-y-3">
-          {reply.kind === "proposal" && (
-            <Proposal reply={reply} onReply={(next) => onReply(message.id, next)} />
+    <ChatAssistantBubble guided={active && Boolean(reply.assistant_form || reply.planning_input)}>
+      {reply.kind === "proposal" && (
+        <Proposal reply={reply} onReply={(next) => onReply(message.id, next)} />
+      )}
+      {reply.kind === "delete_proposal" && (
+        <DeleteProposal reply={reply} onReply={(next) => onReply(message.id, next)} />
+      )}
+      {reply.kind === "deleted" && (
+        <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+          <Icon name="trash" size={16} /> {reply.text}
+        </p>
+      )}
+      {reply.kind === "completed" && (
+        <>
+          <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+            <Icon name="check" size={16} /> {reply.text}
+          </p>
+          <AssistantEvents events={reply.events} />
+        </>
+      )}
+      {(reply.kind === "created" || reply.kind === "updated") && (
+        <>
+          <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+            <Icon name="check" size={16} />{" "}
+            {reply.kind === "updated" ? reply.text ?? tr("Изменила", "Updated") : tr("Добавила в календарь", "Added to the calendar")}
+          </p>
+          {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
+          {reply.travel_options && <TravelBudget travel={reply.travel_options} />}
+          {reply.goal_plan ? <SavedGoalPlan events={reply.events} /> : <AssistantEvents events={reply.events} />}
+          {reply.kind === "updated" && reply.moved && (
+            <MoveBackButton moved={reply.moved} onDone={(next) => onReply(message.id, next)} />
           )}
-          {reply.kind === "delete_proposal" && (
-            <DeleteProposal reply={reply} onReply={(next) => onReply(message.id, next)} />
+          {reply.kind === "created" && reply.event_ids.length > 0 && (
+            <UndoButton
+              eventIds={reply.event_ids}
+              onDone={(text) => onReply(message.id, { kind: "cancelled", text })}
+            />
           )}
-          {reply.kind === "deleted" && (
-            <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-              <Icon name="trash" size={16} /> {reply.text}
-            </p>
-          )}
-          {reply.kind === "completed" && (
-            <>
-              <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                <Icon name="check" size={16} /> {reply.text}
-              </p>
-              <AssistantEvents events={reply.events} />
-            </>
-          )}
-          {(reply.kind === "created" || reply.kind === "updated") && (
-            <>
-              <p className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                <Icon name="check" size={16} />{" "}
-                {reply.kind === "updated" ? reply.text ?? tr("Изменила", "Updated") : tr("Добавила в календарь", "Added to the calendar")}
-              </p>
-              {reply.note && <p className="text-xs text-gray-500 dark:text-gray-400">{reply.note}</p>}
-              {reply.travel_options && <TravelBudget travel={reply.travel_options} />}
-              {reply.goal_plan ? <SavedGoalPlan events={reply.events} /> : <AssistantEvents events={reply.events} />}
-              {reply.kind === "updated" && reply.moved && (
-                <MoveBackButton moved={reply.moved} onDone={(next) => onReply(message.id, next)} />
-              )}
-              {reply.kind === "created" && reply.event_ids.length > 0 && (
-                <UndoButton
-                  eventIds={reply.event_ids}
-                  onDone={(text) => onReply(message.id, { kind: "cancelled", text })}
-                />
-              )}
-            </>
-          )}
-          {(reply.kind === "friend_task" || reply.kind === "friend_invite" || reply.kind === "team_task") && (
-            <TaskCard reply={reply} onReply={(next) => onReply(message.id, next)} />
-          )}
-          {(reply.kind === "team_invite" || reply.kind === "team_setup") && <TeamAssignmentResult reply={reply} />}
-          {reply.kind === "send_draft" && <SendDraft reply={reply} onReply={(next) => onReply(message.id, next)} />}
-          {reply.kind === "send_drafts" && <SendDraftBatch reply={reply} onReply={(next) => onReply(message.id, next)} />}
-          {reply.kind === "stats" && <StatsReply stats={reply} />}
-          {reply.kind === "help" && (
-            <div className="space-y-3">
-              <p>
-                {tr(
-                  "Пишите как другу — текстом, голосом или документом. Расскажите о своём ритме и предпочтениях: я запомню их для будущих планов. Память можно изменить в аккаунте. Всё, что меняет календарь, я сначала покажу на подтверждение.",
-                  "Write as you would to a friend — by text, voice or document. Tell me about your routine and preferences: I'll remember them for future plans. You can edit my memory in Account. Anything that changes the calendar I'll show you to confirm first."
-                )}
-              </p>
-              {reply.sections.map((section) => (
-                <div key={section.title} className="space-y-1.5">
-                  <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
-                    {section.title}
-                  </h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {section.examples.map((example) => (
-                      <button
-                        key={example}
-                        className={GLASS_CHIP}
-                        disabled={!send}
-                        onClick={() => send?.(example)}
-                      >
-                        <span className="relative">{example}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+        </>
+      )}
+      {(reply.kind === "friend_task" || reply.kind === "friend_invite" || reply.kind === "team_task") && (
+        <TaskCard reply={reply} onReply={(next) => onReply(message.id, next)} />
+      )}
+      {(reply.kind === "team_invite" || reply.kind === "team_setup") && <TeamAssignmentResult reply={reply} />}
+      {reply.kind === "send_draft" && <SendDraft reply={reply} onReply={(next) => onReply(message.id, next)} />}
+      {reply.kind === "send_drafts" && <SendDraftBatch reply={reply} onReply={(next) => onReply(message.id, next)} />}
+      {reply.kind === "stats" && <StatsReply stats={reply} />}
+      {reply.kind === "help" && (
+        <div className="space-y-3">
+          <p>
+            {tr(
+              "Пишите как другу — текстом, голосом или документом. Расскажите о своём ритме и предпочтениях: я запомню их для будущих планов. Память можно изменить в аккаунте. Всё, что меняет календарь, я сначала покажу на подтверждение.",
+              "Write as you would to a friend — by text, voice or document. Tell me about your routine and preferences: I'll remember them for future plans. You can edit my memory in Account. Anything that changes the calendar I'll show you to confirm first."
+            )}
+          </p>
+          {reply.sections.map((section) => (
+            <div key={section.title} className="space-y-1.5">
+              <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-widest">
+                {section.title}
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {section.examples.map((example) => (
+                  <button
+                    key={example}
+                    className={GLASS_CHIP}
+                    disabled={!send}
+                    onClick={() => send?.(example)}
+                  >
+                    <span className="relative">{example}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-          {reply.kind === "advice" && <AdviceReply items={reply.items} onAppend={onAppend} />}
-          {reply.kind === "reminders" && <RemindersReply initial={reply.settings} />}
-          {reply.kind === "reminder" && (
-            <ReminderReply reply={reply} onDone={(text) => onReply(message.id, { kind: "cancelled", text })} />
-          )}
-          {reply.kind === "agenda" && (
-            <AgendaReply reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />
-          )}
-          {(reply.kind === "answer" ||
-            reply.kind === "not_found" ||
-            reply.kind === "edit_error" ||
-            reply.kind === "cancelled") && reply.text && reply.text !== reply.step_support?.text && <RichText text={reply.text} />}
-          <GoalStepSupport support={reply.step_support} />
-          {reply.assistant_form && <AssistantForm
-            form={reply.assistant_form}
-            messageId={message.serverId}
-            active={active}
-            send={send}
-          />}
-          {active && reply.planning_input && <PlanningInput field={reply.planning_input} send={send} />}
-          {reply.kind === "nothing" && (
-            <p>
-              {tr(
-                "Я лучше всего помогаю с планами: добавить задачу, перенести встречу, напомнить о деле. Напишите, например, «созвон с Олей завтра в 15:00» или «что у меня на завтра?».",
-                "I'm best at plans: adding a task, moving a meeting, reminding you of something. Try “call with Olya tomorrow at 3 pm” or “what do I have tomorrow?”."
-              )}
-            </p>
-          )}
-          {/* The assistant asks or offers something: its ready answers, under the latest reply only */}
-          {onSend && !reply.planning_input && reply.replies && reply.replies.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {reply.replies.map((text, index) => {
-                const team = reply.assignment_choices?.[index];
-                const label = team?.team_name && team.team_name !== team.team_tag ? `${text} · ${team.team_name}` : text;
-                return <button key={text} type="button" className={GLASS_CHIP} onClick={() => onSend(text, reply.trusted_quick_replies || reply.assignment_choices ? index : undefined)}>
-                  <span className="relative">{label}</span>
-                </button>;
-              })}
-            </div>
-          )}
-          {reply.proactivity && message.serverId && <ProactiveOffer messageId={message.serverId} reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />}
-          {reply.question && <QuestionCard question={reply.question} messageId={message.serverId} />}
-          {!reply.planning_input && rating}
+          ))}
         </div>
-      </div>
-    </div>
+      )}
+      {reply.kind === "advice" && <AdviceReply items={reply.items} onAppend={onAppend} />}
+      {reply.kind === "reminders" && <RemindersReply initial={reply.settings} />}
+      {reply.kind === "reminder" && (
+        <ReminderReply reply={reply} onDone={(text) => onReply(message.id, { kind: "cancelled", text })} />
+      )}
+      {reply.kind === "agenda" && (
+        <AgendaReply reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />
+      )}
+      {(reply.kind === "answer" ||
+        reply.kind === "not_found" ||
+        reply.kind === "edit_error" ||
+        reply.kind === "cancelled") && reply.text && reply.text !== reply.step_support?.text && <RichText text={reply.text} />}
+      <GoalStepSupport support={reply.step_support} />
+      {reply.assistant_form && <AssistantForm
+        form={reply.assistant_form}
+        messageId={message.serverId}
+        active={active}
+        send={send}
+      />}
+      {active && reply.planning_input && <PlanningInput field={reply.planning_input} send={send} />}
+      {reply.kind === "nothing" && (
+        <p>
+          {tr(
+            "Я лучше всего помогаю с планами: добавить задачу, перенести встречу, напомнить о деле. Напишите, например, «созвон с Олей завтра в 15:00» или «что у меня на завтра?».",
+            "I'm best at plans: adding a task, moving a meeting, reminding you of something. Try “call with Olya tomorrow at 3 pm” or “what do I have tomorrow?”."
+          )}
+        </p>
+      )}
+      {/* The assistant asks or offers something: its ready answers, under the latest reply only */}
+      {onSend && !reply.planning_input && reply.replies && reply.replies.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {reply.replies.map((text, index) => {
+            const team = reply.assignment_choices?.[index];
+            const label = team?.team_name && team.team_name !== team.team_tag ? `${text} · ${team.team_name}` : text;
+            return <button key={text} type="button" className={GLASS_CHIP} onClick={() => onSend(text, reply.trusted_quick_replies || reply.assignment_choices ? index : undefined)}>
+              <span className="relative">{label}</span>
+            </button>;
+          })}
+        </div>
+      )}
+      {reply.proactivity && message.serverId && <ProactiveOffer messageId={message.serverId} reply={reply} onReply={(next) => onReply(message.id, next)} onAppend={onAppend} />}
+      {reply.question && <QuestionCard question={reply.question} messageId={message.serverId} />}
+      {!reply.planning_input && rating}
+    </ChatAssistantBubble>
   );
 }
 

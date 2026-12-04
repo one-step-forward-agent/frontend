@@ -39,7 +39,7 @@ export function GoalPlan({ items, originalItems = items, change, edit, preview }
   originalItems?: DraftItem[];
   change?: (items: DraftItem[]) => void;
   edit?: (position: number) => void;
-  preview?: { days: Date[]; hours: readonly [number, number]; rowCount: number };
+  preview?: { days: Date[]; hours: readonly [number, number]; rowCount: number; onOpenDay?: (day: Date) => void };
 }) {
   const originalByIndex = useMemo(() => new Map(originalItems.map(item => [item.index, item])), [originalItems]);
   const drafts = useMemo(() => items.map(previewEvent), [items]);
@@ -119,8 +119,8 @@ export function GoalPlan({ items, originalItems = items, change, edit, preview }
       {showExisting && !existing.loading && !existing.error && !calendar.length && <p className="text-xs">{tr("На эти даты других задач нет.", "No other tasks on these dates.")}</p>}
       {weekly && <TimeGrid days={days}
         events={[...drafts, ...calendar.map(event => ({ ...event, color: null, tag_ids: [], assignment: null }))]}
-        previewHours={preview?.hours} onMove={preview ? undefined : move}
-        draftPreview={preview ? undefined : { isDraft, edit: editEvent }} />}
+        previewHours={preview?.hours} onOpenDay={preview?.onOpenDay} onMove={preview ? undefined : move}
+        draftPreview={preview && !edit ? undefined : { isDraft, edit: editEvent }} />}
       {rows.length > 0 && <div className="goal-rows">
         {(!preview || columns > 1) && <div className="goal-columns goal-column-head" data-columns={columns} aria-hidden="true">
           <span>{tr("Шаг и время", "Step and time")}</span>
@@ -144,7 +144,7 @@ export function GoalPlan({ items, originalItems = items, change, edit, preview }
             draggable={!preview && !weekly} onDragStart={e => { setDragged(position); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", item.title); }}
             onDragEnd={() => setDragged(null)} onDragOver={e => { if (dragged !== null) e.preventDefault(); }}
             onDrop={e => { if (dragged === null) return; e.preventDefault(); exchange(dragged, position); setDragged(null); }}>
-            <button type="button" className="goal-step-button" disabled={!!preview} onClick={() => edit?.(position)}
+            <button type="button" className="goal-step-button" disabled={!edit} onClick={() => edit?.(position)}
               aria-label={`${tr("Редактировать шаг", "Edit step")}: ${item.title}`}>
               <span className="event-time">{weekly && !itinerary && `${formatDate(parseDayKey(item.date)!, { weekday: "short", day: "numeric", month: "short" })} · `}{time}</span>
               <span className="event-title">{item.title || tr("Без названия", "Untitled")}</span>
