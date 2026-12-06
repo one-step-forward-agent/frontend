@@ -1,3 +1,4 @@
+import type { EmailAudience, EmailCampaignHistory, EmailMessage, EmailPreview } from "@/pages/Admin/emailCampaignTypes";
 import { reachGoal } from "@/app/lib/metrics";
 import { eventReportTarget, offerCompletionReport, teamReportTarget } from "../lib/completion";
 import type { CompletionReport } from "./types";
@@ -578,6 +579,10 @@ export const api = {
     },
   },
   admin: {
+    emailCampaigns: () => request<EmailCampaignHistory>("/api/admin/email-campaigns"),
+    previewEmailCampaign: (payload: EmailMessage & { audience: EmailAudience }) => request<EmailPreview>("/api/admin/email-campaigns/preview", json("POST", payload)),
+    testEmailCampaign: (payload: EmailMessage & { email: string }) => request<{ sent: boolean }>("/api/admin/email-campaigns/test", json("POST", payload)),
+    sendEmailCampaign: (id: number) => request<{ id: number; recipients: number; queued: boolean }>(`/api/admin/email-campaigns/${id}/send`, { method: "POST" }),
     journeys: (filters: JourneyFilters) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
