@@ -8,3 +8,8 @@ dist
 # Some hosting builders retain deleted files in their source workspace.
 # This removed dashboard control must never be copied into the build image.
 src/pages/Admin/RegistrationSettings.tsx
+
+# Removed legacy screens can remain in incremental hosting source uploads.
+src/app/components/ApiClients.tsx
+src/app/components/NewsletterPreference.tsx
+src/pages/Admin/EmailNewsletterAdmin.tsx
